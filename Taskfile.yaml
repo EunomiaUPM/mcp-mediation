@@ -110,7 +110,7 @@ tasks:
   example:up:
     desc: Start the example dataspace (Heimdall, provider, consumer, mock data service, mcp-dsagent) and onboard it.
     dir: examples/dataspace
-    cmds: ["docker compose up -d --build", "./onboard.sh"]
+    cmds: ["./up.sh"]
 
   example:down:
     desc: Stop the example dataspace and delete its volumes.

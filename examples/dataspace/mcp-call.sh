@@ -2,10 +2,10 @@
 # Calls one mcp-dsagent tool over Streamable HTTP and prints its result as JSON.
 #   ./mcp-call.sh list_datasets '{"provider":"weather-provider"}'
 #   ./mcp-call.sh --list            (lists the tools)
-# Env: MCP_URL (default http://127.0.0.1:8090/mcp), MCPDS_TOKEN (default the compose example token).
+# Env: MCP_URL (default http://127.0.0.1:$MCP_PORT/mcp, port 8090), MCPDS_TOKEN (default the compose example token).
 set -euo pipefail
 
-MCP_URL="${MCP_URL:-http://127.0.0.1:8090/mcp}"
+MCP_URL="${MCP_URL:-http://127.0.0.1:${MCP_PORT:-8090}/mcp}"
 TOKEN="${MCPDS_TOKEN:-dataspace-example-token}"
 HDR=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
 
