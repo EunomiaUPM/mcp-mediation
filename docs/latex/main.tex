@@ -1,0 +1,132 @@
+% mcp-dsagent design document. Build: tectonic main.tex (chapters regenerated with build-chapters.sh).
+\documentclass[11pt,a4paper,oneside,parskip=half,headings=standardclasses]{scrreprt}
+
+\usepackage{fontspec}
+\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Scale=MatchLowercase]
+\setmonofont{DejaVuSansMono}[Extension=.ttf,BoldFont=*-Bold,ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique,Scale=0.85]
+\usepackage[spanish,es-noquoting,es-tabla,es-nodecimaldot]{babel}
+\usepackage{newunicodechar}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{⇒}{\ensuremath{\Rightarrow}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{∪}{\ensuremath{\cup}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{−}{\ensuremath{-}}
+
+\usepackage[a4paper,margin=2.3cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{2B5C8A}
+\usepackage{graphicx,float,calc,array,booktabs,longtable,multirow}
+\usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.25}}
+\setlength{\LTpre}{0.6em}\setlength{\LTpost}{0.6em}
+\usepackage{enumitem}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\usepackage{caption}
+\captionsetup{font=small,labelfont={bf,color=accent}}
+\usepackage{seqdiag}
+
+% Inline code that can break at / . - _ inside tables
+\PassOptionsToPackage{hyphens,obeyspaces,spaces}{url}
+\usepackage{url}
+\usepackage{xurl}
+\DeclareUrlCommand\code{\urlstyle{tt}}
+
+% Pandoc code blocks
+\usepackage{fvextra}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\},fontsize=\footnotesize}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,fontsize=\scriptsize}
+\usepackage{framed}
+\definecolor{shadecolor}{HTML}{F5F7FA}
+\newenvironment{Shaded}{\begin{snugshade}}{\end{snugshade}}
+\newcommand{\AlertTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.49,0.56,0.16}{#1}}
+\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\BuiltInTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{#1}}
+\newcommand{\CharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textit{#1}}}
+\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.53,0.00,0.00}{#1}}
+\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.56,0.13,0.00}{#1}}
+\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.73,0.13,0.13}{\textit{#1}}}
+\newcommand{\ErrorTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\ExtensionTok}[1]{#1}
+\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.02,0.16,0.49}{#1}}
+\newcommand{\ImportTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{\textbf{#1}}}
+\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\NormalTok}[1]{#1}
+\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.40,0.40,0.40}{#1}}
+\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{#1}}
+\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.74,0.48,0.00}{#1}}
+\newcommand{\RegionMarkerTok}[1]{#1}
+\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.73,0.40,0.53}{#1}}
+\newcommand{\StringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.10,0.09,0.49}{#1}}
+\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\newcounter{none}
+
+\usepackage{scrlayer-scrpage}
+\pagestyle{scrheadings}
+\clearpairofpagestyles
+\ihead{\small\textsf{mcp-dsagent · diseño}}
+\ohead{\small\textsf{\leftmark}}
+\cfoot{\small\pagemark}
+\automark{chapter}
+
+\addtokomafont{disposition}{\color{accent}}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}
+
+\usepackage[hidelinks,unicode]{hyperref}
+\hypersetup{pdftitle={mcp-dsagent: requisitos, flujos y diseño},pdfauthor={Eunomia UPM}}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\sffamily\color{accent}\Huge\bfseries mcp-dsagent\par}
+\vspace{0.6cm}
+{\Large Capa de mediación MCP sobre la API del ds-agent de Eunomia\par}
+\vspace{0.4cm}
+{\large Requisitos, flujos, diseño de software y plan de validación\par}
+\vspace{2cm}
+\begin{minipage}{0.78\linewidth}\small
+Reescritura en Go y ampliación del prototipo \code{jaimealruiz/mcp-dsp} como implementación de validación del
+paper \emph{Bridging LLM Agents and Data Spaces: An Architectural Mediation Approach using the Model Context Protocol}
+(arXiv 2609.30341). La API del ds-agent se ha tomado del código de \code{ds-protocol}, de su OpenAPI, de la colección
+Postman y de los tutoriales.
+\end{minipage}
+\vfill
+{\large \today\par}
+\end{titlepage}
+
+\tableofcontents
+\listoffigures
+
+\input{ch01}
+\input{ch02}
+\input{ch03}
+\input{ch04}
+\input{ch05}
+
+\appendix
+\chapter{Configuración de ejemplo}\label{app:config}
+Fichero \code{deploy/config.example.yaml}. Cualquier clave se puede sobreescribir por entorno con el prefijo
+\code{MCPDS_} y los puntos sustituidos por guiones bajos (\code{connector.auth.token} $\rightarrow$
+\code{MCPDS_CONNECTOR_AUTH_TOKEN}).
+\VerbatimInput[fontsize=\footnotesize,breaklines,frame=leftline,rulecolor=\color{accent!40},numbers=left,numbersep=6pt]{../../deploy/config.example.yaml}
+
+\end{document}

@@ -1,0 +1,25 @@
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[font=\sffamily\scriptsize,
+  box/.style={draw=seqblue,fill=seqfill,rounded corners=2pt,align=center,inner sep=4pt,text width=4.6cm},
+  ext/.style={draw=black!50,fill=black!4,rounded corners=2pt,align=center,inner sep=4pt,text width=2.8cm},
+  ar/.style={-{Latex[length=2mm]},thin}]
+\node[box] (in) at (0,0) {\textbf{Entrada}\\MCP stdio / streamable HTTP\\admin HTTP};
+\node[box,below=0.5cm of in] (pipe) {\textbf{Pipeline}\\allowlist · rate limit · validación\\guard de conexión · auditoría · truncado};
+\node[box,below=0.5cm of pipe] (core) {\textbf{Núcleo}\\casos de uso + dominio};
+\node[box,below=0.5cm of core] (out) {\textbf{Salida}\\cliente HTTP ds-agent · TokenSource\\store · clock};
+\begin{scope}[on background layer]
+\node[draw=seqblue,thick,dashed,rounded corners=4pt,fit=(in)(pipe)(core)(out),inner sep=8pt,label={[font=\sffamily\footnotesize\bfseries]above:mcp-dsagent}] (sys) {};
+\end{scope}
+\draw[ar] (in)--(pipe); \draw[ar] (pipe)--(core); \draw[ar] (core)--(out);
+\node[ext,left=1.6cm of in,yshift=0.5cm] (cd) {Claude Desktop / Code};
+\node[ext,left=1.6cm of in,yshift=-0.7cm] (ev) {cliente eval};
+\node[ext,right=1.6cm of out,yshift=1.2cm] (ds) {ds-agent consumidor};
+\node[ext,right=1.6cm of out] (db) {SQLite / Postgres};
+\node[ext,right=1.6cm of out,yshift=-1.2cm] (kc) {Keycloak};
+\node[ext,right=1.6cm of pipe] (ot) {OTel Collector};
+\draw[ar] (cd)--node[above]{stdio / HTTP}(in.west|-cd); \draw[ar] (ev)--node[below]{stdio}(in.west|-ev);
+\draw[ar] (out.east)--node[above,sloped,pos=0.62]{HTTP + traceparent}(ds.west); \draw[ar] (out)--(db); \draw[ar] (out.east)--(kc.west);
+\draw[ar,dashed] (sys.east|-ot)--node[above]{OTLP}(ot);
+\end{tikzpicture}}
+\caption{Vista general de la arquitectura de puertos y adaptadores.}
+\end{figure}

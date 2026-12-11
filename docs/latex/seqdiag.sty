@@ -1,0 +1,36 @@
+\ProvidesPackage{seqdiag}
+\RequirePackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,fit,calc,backgrounds}
+\definecolor{seqblue}{HTML}{2B5C8A}
+\definecolor{seqfill}{HTML}{E8EFF6}
+\definecolor{fragc}{HTML}{8A6D2B}
+\tikzset{
+  part/.style={draw=seqblue,fill=seqfill,rounded corners=2pt,font=\sffamily\footnotesize\bfseries,
+    minimum height=0.7cm,inner sep=4pt,align=center},
+  lifeline/.style={draw=seqblue!50,dashed,thin},
+  msg/.style={-{Latex[length=2mm]},draw=black!80,thin},
+  rep/.style={-{Latex[length=2mm]},draw=black!60,thin,dash pattern=on 2pt off 1.5pt},
+  lbl/.style={font=\sffamily\scriptsize,inner sep=1.5pt,fill=white,fill opacity=.85,text opacity=1},
+  actn/.style={draw=black!40,fill=yellow!12,font=\sffamily\scriptsize,inner sep=2pt,rounded corners=1pt,anchor=west},
+  frag/.style={draw=fragc,thin},
+  fragtag/.style={font=\sffamily\scriptsize,fill=fragc!12,draw=fragc,inner sep=2pt,anchor=north west},
+  fraglbl/.style={font=\sffamily\scriptsize\itshape,text=fragc,inner sep=2pt,anchor=north west},
+}
+\newcommand{\rowh}{0.62}
+\newcommand{\rowoff}{0.35}
+% \participant{key}{x}{label}
+\newcommand{\participant}[3]{\coordinate (#1) at (#2,0);\node[part] (#1-box) at (#2,0) {#3};}
+% \lifeline{key}{last row}
+\newcommand{\lifeline}[2]{\draw[lifeline] (#1-box.south) -- ($(#1)+(0,{-(#2)*\rowh-\rowoff-0.35})$);}
+% \mess{from}{to}{row}{label} / \reply{from}{to}{row}{label}
+\newcommand{\mess}[4]{\draw[msg] ($(#1)+(0,{-(#3)*\rowh-\rowoff})$) -- node[above,lbl]{#4} ($(#2)+(0,{-(#3)*\rowh-\rowoff})$);}
+\newcommand{\reply}[4]{\draw[rep] ($(#1)+(0,{-(#3)*\rowh-\rowoff})$) -- node[above,lbl]{#4} ($(#2)+(0,{-(#3)*\rowh-\rowoff})$);}
+% \act{who}{row}{text}: internal step drawn beside the lifeline
+\newcommand{\act}[3]{\fill[seqblue] ($(#1)+(-0.06,{-(#2)*\rowh-0.06-\rowoff})$) rectangle ++(0.12,0.12);
+  \node[actn] at ($(#1)+(0.15,{-(#2)*\rowh-\rowoff})$) {#3};}
+% \frag{xl}{xr}{row header}{row end}{kind}{label}
+\newcommand{\frag}[6]{\draw[frag] (#1,{-(#3)*\rowh+0.3-\rowoff}) rectangle (#2,{-(#4)*\rowh-0.28-\rowoff});
+  \node[fragtag] at (#1,{-(#3)*\rowh+0.3-\rowoff}) {\textbf{#5}\ [#6]};}
+% \fragsep{xl}{xr}{row}{label}
+\newcommand{\fragsep}[4]{\draw[frag,dash pattern=on 3pt off 2pt] (#1,{-(#3)*\rowh+0.3-\rowoff}) -- (#2,{-(#3)*\rowh+0.3-\rowoff});
+  \node[fraglbl] at (#1,{-(#3)*\rowh+0.3-\rowoff}) {[#4]};}

@@ -1,0 +1,30 @@
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\participant{C}{0}{Cliente}\participant{M}{3.6}{MCP}\participant{A}{10.4}{ds-agent consumidor}
+\participant{P}{14.6}{ds-agent proveedor}\participant{B}{17.8}{Backend}
+\foreach \p in {C,M,A,P,B}{\lifeline{\p}{22}}
+\mess{C}{M}{1}{start\_transfer \{agreement\_id\}}
+\mess{M}{A}{2}{POST …/transfers/rpc/setup-request (http+pull, autoStart)}
+\mess{A}{P}{3}{TransferRequestMessage}
+\reply{P}{A}{4}{TransferStartMessage}
+\reply{A}{M}{5}{\{id, state\}}
+\frag{2.9}{11.4}{6}{7}{loop}{hasta STARTED o wait\_seconds}
+\mess{M}{A}{7}{GET …/transfer-processes/\{id\}}
+\reply{M}{C}{8}{\{transfer\_id, STARTED, ready\}}
+\mess{C}{M}{9}{query\_data\_service \{transfer\_id, params\}}
+\mess{M}{A}{10}{GET …/dataplane-processes/transfer-process/\{id\}}
+\reply{A}{M}{11}{\{dpId, ingressConfig.HttpListener.token\}}
+\mess{M}{A}{12}{GET …/dataplane-processes/\{dpId\}/info}
+\reply{A}{M}{13}{\{ingress\_url\}}
+\act{M}{14}{validar host de ingress\_url; token solo en memoria}
+\mess{M}{A}{15}{GET /dataplane/proxy/\{dpId\}/\{path\}?params (Bearer)}
+\mess{A}{P}{16}{proxy dataplane}
+\mess{P}{B}{17}{petición + credenciales}
+\reply{B}{P}{18}{datos}
+\reply{P}{A}{19}{datos}
+\reply{A}{M}{20}{200 + body}
+\act{M}{21}{parsear JSON, contar filas, truncar}
+\reply{M}{C}{22}{\{data, row\_count, truncated\}}
+\end{tikzpicture}}
+\caption{F4 · Transferencia \texttt{http+pull} y lectura de datos por el dataplane.}
+\end{figure}

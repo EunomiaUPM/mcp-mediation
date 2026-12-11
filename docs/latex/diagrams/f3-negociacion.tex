@@ -1,0 +1,36 @@
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\participant{C}{0}{Cliente}\participant{M}{3.6}{MCP}\participant{S}{6.6}{Store}
+\participant{A}{11.6}{ds-agent consumidor}\participant{P}{15.6}{ds-agent proveedor}
+\foreach \p in {C,M,S,A,P}{\lifeline{\p}{29}}
+\mess{C}{M}{1}{negotiate\_access \{provider, dataset\_id, offer\_id\}}
+\mess{M}{S}{2}{¿operación previa (provider, dataset, offer)?}
+\frag{-0.9}{16.9}{3}{29}{alt}{acuerdo vigente}
+\reply{S}{M}{4}{agreement\_id}
+\reply{M}{C}{5}{status=agreed (reutilizado)}
+\fragsep{-0.9}{16.9}{6}{nueva negociación}
+\mess{M}{A}{7}{POST …/catalog/rpc/setup-dataset-request (releer oferta)}
+\mess{M}{A}{8}{POST …/negotiations/rpc/setup-request-init}
+\mess{A}{P}{9}{ContractRequestMessage}
+\reply{A}{M}{10}{\{id, state: REQUESTED\}}
+\mess{M}{S}{11}{operation(kind=negotiation)}
+\frag{2.9}{12.6}{12}{13}{loop}{hasta estado estable o wait\_seconds}
+\mess{M}{A}{13}{GET …/negotiation-processes/\{id\}}
+\frag{-0.6}{16.6}{14}{17}{opt}{AGREED y auto\_verify}
+\mess{M}{A}{15}{POST …/rpc/setup-verification}
+\mess{A}{P}{16}{AgreementVerificationMessage}
+\mess{M}{A}{17}{GET negotiation-processes/\{id\} $\rightarrow$ FINALIZED}
+\frag{-0.6}{16.6}{18}{28}{alt}{FINALIZED}
+\mess{M}{A}{19}{GET …/agreements/process/\{id\}}
+\mess{M}{S}{20}{operation.agreement\_id}
+\reply{M}{C}{21}{agreed + agreement\_id}
+\fragsep{-0.6}{16.6}{22}{OFFERED: contraoferta}
+\mess{M}{A}{23}{GET …/offers/process/\{id\}/last}
+\reply{M}{C}{24}{needs\_decision + counter\_offer}
+\fragsep{-0.6}{16.6}{25}{TERMINATED}
+\reply{M}{C}{26}{isError: policy\_rejected}
+\fragsep{-0.6}{16.6}{27}{timeout}
+\reply{M}{C}{28}{pending + negotiation\_id}
+\end{tikzpicture}}
+\caption{F3 · Negociación (\texttt{negotiate\_access}).}
+\end{figure}

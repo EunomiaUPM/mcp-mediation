@@ -1,0 +1,811 @@
+\chapter{Diseño de software}\label{diseuxf1o-de-software}
+
+\section{Vista general}\label{vista-general}
+
+\input{diagrams/d-arquitectura}
+
+Regla única de dependencias: \textbf{\code{core} no importa
+nada de \code{adapters}} ni librerías de transporte, SQL u
+OTel (salvo \code{context}). Los adaptadores implementan
+interfaces declaradas en \code{core}. \code{cmd} cablea
+todo. No se impone un nombrado concreto (ni \code{ports/},
+ni \code{usecases/}): las interfaces viven junto al código
+que las consume.
+
+\section{Estructura del
+repositorio}\label{estructura-del-repositorio}
+
+\begin{verbatim}
+mcp-dsagent/
+├── cmd/mcp-dsagent/main.go          # cobra: serve | eval | migrate | config print | version
+├── internal/
+│   ├── config/                      # Viper: defaults, carga, validación, enmascarado
+│   ├── core/                        # dominio + casos de uso (sin dependencias de infraestructura)
+│   │   ├── model.go                 # Dataset, Offer, Distribution, Negotiation, Agreement, Transfer, ConnectorStatus
+│   │   ├── errors.go                # Error tipado {Code, Msg, Retryable, Hint, Cause}
+│   │   ├── interfaces.go            # Connector, Store, TokenSource, Clock (los "puertos")
+│   │   ├── discovery.go             # list_providers, list_datasets, get_dataset_metadata
+│   │   ├── contracting.go           # negotiate_access, get_negotiation, list_agreements
+│   │   ├── access.go                # start_transfer, get_transfer, query_data_service, stop_transfer
+│   │   ├── status.go                # máquina de estados de conexión + prober
+│   │   ├── peers.go                 # resolución alias/DID → dirección DSP
+│   │   └── wait.go                  # polling con backoff hasta estado estable
+│   ├── dsagent/                     # adaptador HTTP al ds-agent
+│   │   ├── client.go                # http.Client, auth, traceparent, retries, breaker, mapeo de errores
+│   │   ├── catalog.go               # RPC catálogo + catálogo local (JSON-LD)
+│   │   ├── negotiation.go
+│   │   ├── transfer.go
+│   │   ├── dataplane.go             # info + proxy
+│   │   ├── health.go
+│   │   ├── jsonld.go                # decodificación tolerante (string|[]|{@value}), prefijos dcat/dct/odrl
+│   │   └── testdata/                # respuestas reales capturadas para tests de contrato
+│   ├── auth/                        # TokenSource: none, static, oidc (x/oauth2)
+│   ├── store/
+│   │   ├── sqlite/                  # modernc.org/sqlite (sin CGO)
+│   │   ├── postgres/                # pgx
+│   │   ├── migrations/              # *.sql embebidos (goose), comunes a ambos dialectos cuando es posible
+│   │   └── writer.go                # escritura asíncrona en batch
+│   ├── mcpserver/                   # adaptador MCP (modelcontextprotocol/go-sdk)
+│   │   ├── server.go                # construcción, transportes, serverInfo
+│   │   ├── tools.go                 # registro de la lista cerrada; tipos In/Out → JSON Schema
+│   │   ├── pipeline.go              # middleware de gobierno y auditoría
+│   │   ├── resources.go             # dsagent://status, dsagent://invocations/recent
+│   │   └── schemas_test.go          # test golden de esquemas
+│   ├── admin/                       # HTTP admin: health, metrics, consultas de auditoría
+│   └── telemetry/                   # slog + OTel (traces, metrics) + exportador Prometheus
+├── eval/                            # cliente de evaluación determinista (paper §VI)
+├── mockdata/                        # servicio de datos mock (paper §VI)
+├── deploy/
+│   ├── config.example.yaml
+│   ├── docker-compose.yaml          # mcp-dsagent + mock + (opcional) stack ds-protocol/examples
+│   └── Dockerfile                   # distroless static
+└── docs/
+\end{verbatim}
+
+\section{Núcleo}\label{nuxfacleo}
+
+\subsection{Interfaces (puertos)}\label{interfaces-puertos}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{// Connector is everything the core needs from the ds{-}agent; one HTTP adapter implements it.}
+\KeywordTok{type}\NormalTok{ Connector }\KeywordTok{interface} \OperatorTok{\{}
+    \CommentTok{// Health}
+\NormalTok{    Probe}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{)} \OperatorTok{(}\NormalTok{ProbeResult}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+
+    \CommentTok{// Discovery}
+\NormalTok{    PeerCatalog}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ peer Peer}\OperatorTok{,}\NormalTok{ noCache }\DataTypeTok{bool}\OperatorTok{)} \OperatorTok{(}\NormalTok{Catalog}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    PeerDataset}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ peer Peer}\OperatorTok{,}\NormalTok{ datasetID }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Dataset}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    LocalDatasets}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ page PageReq}\OperatorTok{)} \OperatorTok{(}\NormalTok{Page}\OperatorTok{[}\NormalTok{Dataset}\OperatorTok{],} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    LocalDataset}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ datasetID }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Dataset}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    DataService}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ id }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{DataService}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    KnownParticipants}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{)} \OperatorTok{([]}\NormalTok{Participant}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+
+    \CommentTok{// Contracting}
+\NormalTok{    RequestContract}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ peer Peer}\OperatorTok{,}\NormalTok{ offer Offer}\OperatorTok{)} \OperatorTok{(}\NormalTok{Negotiation}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    GetNegotiation}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ id }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Negotiation}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    VerifyAgreement}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ negotiationID }\DataTypeTok{string}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    LastOffer}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ negotiationID }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Offer}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    AgreementForNegotiation}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ negotiationID }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Agreement}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    ListAgreements}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ f AgreementFilter}\OperatorTok{,}\NormalTok{ page PageReq}\OperatorTok{)} \OperatorTok{(}\NormalTok{Page}\OperatorTok{[}\NormalTok{Agreement}\OperatorTok{],} \DataTypeTok{error}\OperatorTok{)}
+
+    \CommentTok{// Transfer + data}
+\NormalTok{    RequestTransfer}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ peer Peer}\OperatorTok{,}\NormalTok{ agreementID }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Transfer}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    GetTransfer}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ id }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Transfer}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    CompleteTransfer}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ id }\DataTypeTok{string}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    TerminateTransfer}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ id}\OperatorTok{,}\NormalTok{ reason }\DataTypeTok{string}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    DataplaneAccess}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ transferID }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{DataplaneAccess}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)} \CommentTok{// includes secret token}
+\NormalTok{    FetchData}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ acc DataplaneAccess}\OperatorTok{,}\NormalTok{ req DataRequest}\OperatorTok{)} \OperatorTok{(}\NormalTok{DataResponse}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    FetchDirect}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ endpoint }\DataTypeTok{string}\OperatorTok{,}\NormalTok{ req DataRequest}\OperatorTok{)} \OperatorTok{(}\NormalTok{DataResponse}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\OperatorTok{\}}
+
+\KeywordTok{type}\NormalTok{ Store }\KeywordTok{interface} \OperatorTok{\{}
+\NormalTok{    RecordInvocation}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ inv Invocation}\OperatorTok{)} \DataTypeTok{error}           \CommentTok{// insert/update by ID}
+\NormalTok{    RecordUpstreamCalls}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ calls }\OperatorTok{[]}\NormalTok{UpstreamCall}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    ListInvocations}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ f InvocationFilter}\OperatorTok{)} \OperatorTok{([]}\NormalTok{Invocation}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    GetInvocation}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ id }\DataTypeTok{string}\OperatorTok{)} \OperatorTok{(}\NormalTok{Invocation}\OperatorTok{,} \OperatorTok{[]}\NormalTok{UpstreamCall}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+
+\NormalTok{    UpsertOperation}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ op Operation}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    FindOperation}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ q OperationQuery}\OperatorTok{)} \OperatorTok{(*}\NormalTok{Operation}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\NormalTok{    ListOperations}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ f OperationFilter}\OperatorTok{)} \OperatorTok{([]}\NormalTok{Operation}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+
+\NormalTok{    RecordProbe}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ p ProbeResult}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    RecordTransition}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ t StateTransition}\OperatorTok{)} \DataTypeTok{error}
+\NormalTok{    LastStatus}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{)} \OperatorTok{(*}\NormalTok{ConnectorStatus}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+
+\NormalTok{    Purge}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ before time}\OperatorTok{.}\NormalTok{Time}\OperatorTok{)} \OperatorTok{(}\DataTypeTok{int64}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\OperatorTok{\}}
+
+\KeywordTok{type}\NormalTok{ TokenSource }\KeywordTok{interface} \OperatorTok{\{}
+\NormalTok{    Token}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{)} \OperatorTok{(}\NormalTok{Token}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)} \CommentTok{// Token\{Value, ExpiresAt\}; empty Value in mode none}
+\NormalTok{    Invalidate}\OperatorTok{()}
+\OperatorTok{\}}
+\end{Highlighting}
+\end{Shaded}
+
+\code{Clock} (\code{Now}, \code{After}) solo para tests
+deterministas de polling y prober.
+
+\subsection{Servicios}\label{servicios}
+
+Tres structs con dependencias inyectadas: \code{Discovery},
+\code{Contracting}, \code{Access}, más \code{StatusMonitor}.
+Cada método público corresponde a una herramienta y
+recibe/devuelve tipos de \code{core} (no los del SDK MCP).
+Ejemplo:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{func} \OperatorTok{(}\NormalTok{c }\OperatorTok{*}\NormalTok{Contracting}\OperatorTok{)}\NormalTok{ NegotiateAccess}\OperatorTok{(}\NormalTok{ctx context}\OperatorTok{.}\NormalTok{Context}\OperatorTok{,}\NormalTok{ in NegotiateInput}\OperatorTok{)} \OperatorTok{(}\NormalTok{NegotiateOutput}\OperatorTok{,} \DataTypeTok{error}\OperatorTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+Reglas de núcleo que \textbf{sí} viven aquí (secuenciación,
+no gobierno):
+
+\begin{itemize}
+\tightlist
+\item
+  Resolución de peer y reutilización de operaciones
+  (idempotencia por clave).
+\item
+  Releer la oferta exacta del catálogo antes de negociar (el
+  LLM solo aporta \code{offer_id}).
+\item
+  Esperar estados con
+  \code{wait.Until(ctx, clock, fetch, isStable, backoff)}.
+\item
+  Filtrado/paginación del catálogo RPC y caché TTL por peer.
+\item
+  Decisión de \code{auto_verify} / \code{auto_contract}
+  según config; nunca aceptar contraofertas.
+\end{itemize}
+
+\subsection{Estado de conexión}\label{estado-de-conexiuxf3n}
+
+\code{StatusMonitor} mantiene el estado en memoria
+(\code{atomic.Pointer[ConnectorStatus]}), corre el prober
+como goroutine con \code{Clock}, aplica la máquina de F6 y
+publica transiciones por un canal al que se suscriben:
+store, métricas y recurso MCP. El pipeline consulta
+\code{StatusMonitor.Gate()} antes de cada herramienta que
+llama al conector.
+
+\section{Adaptador del
+ds-agent}\label{adaptador-del-ds-agent}
+
+\begin{itemize}
+\tightlist
+\item
+  \code{http.Client} con \code{otelhttp.NewTransport} (spans
+  cliente + \code{traceparent}), timeouts por tipo:
+  \code{connect 3s}, \code{request 15s},
+  \code{dataplane 60s}.
+\item
+  Auth: cabecera \code{connector.auth.header} (def.
+  \code{Authorization} con \code{Bearer}; alternativa
+  \code{x-eunomia-user-token}). Un 401 invalida el token y
+  reintenta \textbf{una} vez.
+\item
+  Reintentos: solo GET, 3 intentos, backoff exponencial 200
+  ms, en 502/503/504 y errores de red.
+\item
+  Circuit breaker por host (\code{sony/gobreaker}): abre
+  tras 5 fallos en 30 s; medio-abierto a 20 s.
+\item
+  Mapeo de errores: cuerpo
+  \code{{message, error_code, reasons[]}} o DSP
+  \code{{code, reason[]}} → \code{core.Error} con código de
+  la tabla de capítulo 2. Cuerpos \textgreater{} 4 KiB se
+  recortan en el mensaje.
+\item
+  JSON-LD: el ds-agent responde JSON-LD compacto con
+  contexto conocido. Se decodifica con structs tolerantes
+  (un tipo \code{LangString}/\code{OneOrMany[T]}) aceptando
+  \code{title} o \code{dct:title}, valores como string,
+  array u objeto \code{@value}. No se usa un procesador
+  JSON-LD completo; si aparecen variaciones se añade
+  \code{piprate/json-gold} solo para \code{compact} con el
+  contexto fijo.
+\item
+  Cada llamada genera un
+  \code{UpstreamCall{method, route_template, status, duration, attempt, error}}
+  que se adjunta a la invocación vía \code{context}. Se
+  guarda la \textbf{plantilla} de ruta
+  (\code{/negotiation-processes/{id}}), no la URL con IDs ni
+  query.
+\item
+  Token de dataplane: \code{DataplaneAccess.Token} es un
+  tipo \code{secret.String} cuyo
+  \code{String()}/\code{MarshalJSON} devuelve
+  \code{"[redacted]"}. Caché en memoria por
+  \code{transfer_id}, invalidada en 401/403 o al parar la
+  transferencia.
+\end{itemize}
+
+\section{Adaptador MCP}\label{adaptador-mcp}
+
+\begin{itemize}
+\tightlist
+\item
+  SDK: \code{github.com/modelcontextprotocol/go-sdk/mcp}.
+  Herramientas tipadas con
+  \code{mcp.AddTool(server, tool, handler)}; los JSON Schema
+  de entrada/salida se infieren de structs Go con tags
+  \code{json} y \code{jsonschema:"…"} (descripción), más
+  restricciones explícitas (\code{minimum}, \code{maximum},
+  \code{pattern}, \code{enum}) en el \code{Tool.InputSchema}
+  cuando la inferencia no basta.
+\item
+  Pipeline como función envolvente
+  \code{wrap[In, Out](name, fn)} que aplica, en orden:
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    span \code{mcp.tool/<name>} y \code{invocation_id}
+    (ULID) en \code{context};
+  \item
+    allowlist (doble defensa: las deshabilitadas tampoco se
+    registran);
+  \item
+    rate limit (\code{x/time/rate}, global + por
+    herramienta);
+  \item
+    validación semántica (URNs, \code{path}, \code{params},
+    longitudes, CR/LF);
+  \item
+    guard de conexión;
+  \item
+    ejecución con \code{context.WithTimeout(tool.timeout)};
+  \item
+    mapeo de error → \code{CallToolResult{IsError: true}}
+    con \code{{code, message, retryable, hint}};
+  \item
+    truncado a \code{max_result_bytes} (recorta arrays de
+    mayor a menor y marca \code{truncated});
+  \item
+    auditoría (store asíncrono), métricas y log.
+  \end{enumerate}
+\item
+  Transportes: \code{mcp.StdioTransport} o
+  \code{mcp.NewStreamableHTTPHandler} montado en
+  \code{server.http.addr} con middleware de auth de entrada
+  (bearer estático de \code{server.http.auth.tokens} o
+  validación JWT por JWKS), límite de cuerpo 1 MiB y
+  \code{Origin} permitido configurable.
+\item
+  \code{serverInfo}:
+  \code{{name: "mcp-dsagent", version: <build>, schemaVersion}};
+  \code{instructions} breves que explican el orden típico:
+  \code{list_providers} → \code{list_datasets} →
+  \code{get_dataset_metadata} → \code{negotiate_access} →
+  \code{start_transfer} → \code{query_data_service}.
+\item
+  Sesiones: el \code{session_id} del transporte HTTP (o uno
+  generado por proceso en stdio) y \code{clientInfo} se
+  guardan en cada invocación.
+\end{itemize}
+
+\section{Persistencia}\label{persistencia}
+
+\subsection{\texorpdfstring{Esquema (SQLite; Postgres usa
+\texttt{TIMESTAMPTZ}, \texttt{JSONB},
+\texttt{BIGINT})}{Esquema (SQLite; Postgres usa , , )}}\label{esquema-sqlite-postgres-usa-timestamptz-jsonb-bigint}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{CREATE} \KeywordTok{TABLE}\NormalTok{ invocations (}
+  \KeywordTok{id}\NormalTok{              TEXT }\KeywordTok{PRIMARY} \KeywordTok{KEY}\NormalTok{,          }\CommentTok{{-}{-} ULID}
+\NormalTok{  session\_id      TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  client\_name     TEXT,}
+\NormalTok{  client\_version  TEXT,}
+\NormalTok{  transport       TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,             }\CommentTok{{-}{-} stdio | http}
+\NormalTok{  tool            TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  args\_json       TEXT,                      }\CommentTok{{-}{-} saneado y recortado (\textless{}= 8 KiB)}
+\NormalTok{  args\_hash       TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,             }\CommentTok{{-}{-} sha256 de args canónicos, para agrupar repeticiones}
+\NormalTok{  status          TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,             }\CommentTok{{-}{-} running | ok | error | rejected}
+\NormalTok{  error\_code      TEXT,}
+\NormalTok{  error\_message   TEXT,}
+\NormalTok{  result\_summary  TEXT,                      }\CommentTok{{-}{-} p.ej. "12 datasets", "state=FINALIZED"}
+\NormalTok{  result\_bytes    }\DataTypeTok{INTEGER}\NormalTok{,}
+\NormalTok{  truncated       }\DataTypeTok{INTEGER} \KeywordTok{NOT} \KeywordTok{NULL} \KeywordTok{DEFAULT} \DecValTok{0}\NormalTok{,}
+\NormalTok{  upstream\_count  }\DataTypeTok{INTEGER} \KeywordTok{NOT} \KeywordTok{NULL} \KeywordTok{DEFAULT} \DecValTok{0}\NormalTok{,}
+\NormalTok{  connector\_state TEXT,                      }\CommentTok{{-}{-} estado al iniciar}
+\NormalTok{  trace\_id        TEXT,}
+\NormalTok{  started\_at      TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  finished\_at     TEXT,}
+\NormalTok{  duration\_ms     }\DataTypeTok{INTEGER}
+\NormalTok{);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_inv\_started }\KeywordTok{ON}\NormalTok{ invocations(started\_at);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_inv\_tool\_status }\KeywordTok{ON}\NormalTok{ invocations(tool, status);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_inv\_session }\KeywordTok{ON}\NormalTok{ invocations(session\_id);}
+
+\KeywordTok{CREATE} \KeywordTok{TABLE}\NormalTok{ upstream\_calls (}
+  \KeywordTok{id}             \DataTypeTok{INTEGER} \KeywordTok{PRIMARY} \KeywordTok{KEY}\NormalTok{ AUTOINCREMENT,}
+\NormalTok{  invocation\_id  TEXT }\KeywordTok{REFERENCES}\NormalTok{ invocations(}\KeywordTok{id}\NormalTok{) }\KeywordTok{ON} \KeywordTok{DELETE} \KeywordTok{CASCADE}\NormalTok{,  }\CommentTok{{-}{-} NULL para sondas}
+  \KeywordTok{method}\NormalTok{         TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  route          TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,             }\CommentTok{{-}{-} plantilla, sin IDs ni query}
+\NormalTok{  status\_code    }\DataTypeTok{INTEGER}\NormalTok{,}
+\NormalTok{  attempt        }\DataTypeTok{INTEGER} \KeywordTok{NOT} \KeywordTok{NULL} \KeywordTok{DEFAULT} \DecValTok{1}\NormalTok{,}
+\NormalTok{  duration\_ms    }\DataTypeTok{INTEGER} \KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  error          TEXT,}
+  \KeywordTok{at}\NormalTok{             TEXT }\KeywordTok{NOT} \KeywordTok{NULL}
+\NormalTok{);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_up\_inv }\KeywordTok{ON}\NormalTok{ upstream\_calls(invocation\_id);}
+
+\KeywordTok{CREATE} \KeywordTok{TABLE}\NormalTok{ operations (                   }\CommentTok{{-}{-} negociaciones y transferencias iniciadas por el MCP}
+  \KeywordTok{id}\NormalTok{              TEXT }\KeywordTok{PRIMARY} \KeywordTok{KEY}\NormalTok{,         }\CommentTok{{-}{-} id del ds{-}agent (negotiation o transfer process)}
+\NormalTok{  kind            TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,            }\CommentTok{{-}{-} negotiation | transfer}
+\NormalTok{  provider\_did    TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  dataset\_id      TEXT,}
+\NormalTok{  offer\_id        TEXT,}
+\NormalTok{  agreement\_id    TEXT,}
+\NormalTok{  dataplane\_id    TEXT,}
+\NormalTok{  state           TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  state\_reason    TEXT,}
+\NormalTok{  invocation\_id   TEXT,                     }\CommentTok{{-}{-} invocación que la creó}
+\NormalTok{  created\_at      TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  updated\_at      TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  closed\_at       TEXT}
+\NormalTok{);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_op\_lookup }\KeywordTok{ON}\NormalTok{ operations(kind, provider\_did, dataset\_id, state);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_op\_agreement }\KeywordTok{ON}\NormalTok{ operations(agreement\_id);}
+
+\KeywordTok{CREATE} \KeywordTok{TABLE}\NormalTok{ connector\_probes (}
+  \KeywordTok{id}            \DataTypeTok{INTEGER} \KeywordTok{PRIMARY} \KeywordTok{KEY}\NormalTok{ AUTOINCREMENT,}
+  \KeywordTok{at}\NormalTok{            TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  state         TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  health\_ok     }\DataTypeTok{INTEGER} \KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  auth\_ok       }\DataTypeTok{INTEGER}\NormalTok{,}
+\NormalTok{  latency\_ms    }\DataTypeTok{INTEGER}\NormalTok{,}
+\NormalTok{  circuits\_json TEXT,}
+\NormalTok{  dsp\_versions  TEXT,}
+\NormalTok{  participant   TEXT,}
+\NormalTok{  error         TEXT}
+\NormalTok{);}
+\KeywordTok{CREATE} \KeywordTok{INDEX}\NormalTok{ idx\_probe\_at }\KeywordTok{ON}\NormalTok{ connector\_probes(}\KeywordTok{at}\NormalTok{);}
+
+\KeywordTok{CREATE} \KeywordTok{TABLE}\NormalTok{ connector\_state\_transitions (}
+  \KeywordTok{id}         \DataTypeTok{INTEGER} \KeywordTok{PRIMARY} \KeywordTok{KEY}\NormalTok{ AUTOINCREMENT,}
+  \KeywordTok{at}\NormalTok{         TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  from\_state TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  to\_state   TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,}
+\NormalTok{  cause      TEXT }\KeywordTok{NOT} \KeywordTok{NULL}\NormalTok{,                 }\CommentTok{{-}{-} probe | invocation | token | startup}
+\NormalTok{  detail     TEXT}
+\NormalTok{);}
+\end{Highlighting}
+\end{Shaded}
+
+Sondas: se guarda una fila solo si cambia algo respecto a la
+anterior o cada \code{store.probe_sample} (def. 5 min), para
+no llenar la BD cada 15 s.
+
+\subsection{Saneado de
+argumentos}\label{saneado-de-argumentos}
+
+\begin{itemize}
+\tightlist
+\item
+  Claves con nombre sensible (\code{token}, \code{secret},
+  \code{password}, \code{authorization}) →
+  \code{"[redacted]"}.
+\item
+  Strings \textgreater{} 1 KiB recortados; total ≤ 8 KiB.
+\item
+  \code{store.record_args: full | redacted | hash_only}
+  (def. \code{redacted}).
+\end{itemize}
+
+\subsection{Escritura}\label{escritura}
+
+\code{store.Writer} recibe eventos por canal (buffer 1024) y
+escribe en batch cada 200 ms o 100 eventos. SQLite con
+\code{journal_mode=WAL}, \code{busy_timeout=5000}, una sola
+conexión de escritura.
+
+\section{Configuración}\label{configuraciuxf3n}
+
+\subsection{Carga (Viper)}\label{carga-viper}
+
+Prioridad: flags \textgreater{} entorno \textgreater{}
+\code{config.yaml} \textgreater{} defaults.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{v }\OperatorTok{:=}\NormalTok{ viper}\OperatorTok{.}\NormalTok{New}\OperatorTok{()}
+\NormalTok{setDefaults}\OperatorTok{(}\NormalTok{v}\OperatorTok{)}                                \CommentTok{// TODAS las claves, para que AutomaticEnv funcione con Unmarshal}
+\NormalTok{v}\OperatorTok{.}\NormalTok{SetConfigName}\OperatorTok{(}\StringTok{"config"}\OperatorTok{);}\NormalTok{ v}\OperatorTok{.}\NormalTok{SetConfigType}\OperatorTok{(}\StringTok{"yaml"}\OperatorTok{)}
+\NormalTok{v}\OperatorTok{.}\NormalTok{AddConfigPath}\OperatorTok{(}\StringTok{"."}\OperatorTok{);}\NormalTok{ v}\OperatorTok{.}\NormalTok{AddConfigPath}\OperatorTok{(}\StringTok{"$HOME/.config/mcp{-}dsagent"}\OperatorTok{);}\NormalTok{ v}\OperatorTok{.}\NormalTok{AddConfigPath}\OperatorTok{(}\StringTok{"/etc/mcp{-}dsagent"}\OperatorTok{)}
+\ControlFlowTok{if}\NormalTok{ path }\OperatorTok{:=}\NormalTok{ flagConfig}\OperatorTok{;}\NormalTok{ path }\OperatorTok{!=} \StringTok{""} \OperatorTok{\{}\NormalTok{ v}\OperatorTok{.}\NormalTok{SetConfigFile}\OperatorTok{(}\NormalTok{path}\OperatorTok{)} \OperatorTok{\}}
+\NormalTok{v}\OperatorTok{.}\NormalTok{SetEnvPrefix}\OperatorTok{(}\StringTok{"MCPDS"}\OperatorTok{)}
+\NormalTok{v}\OperatorTok{.}\NormalTok{SetEnvKeyReplacer}\OperatorTok{(}\NormalTok{strings}\OperatorTok{.}\NormalTok{NewReplacer}\OperatorTok{(}\StringTok{"."}\OperatorTok{,} \StringTok{"\_"}\OperatorTok{,} \StringTok{"{-}"}\OperatorTok{,} \StringTok{"\_"}\OperatorTok{))}
+\NormalTok{v}\OperatorTok{.}\NormalTok{AutomaticEnv}\OperatorTok{()}
+\NormalTok{\_ }\OperatorTok{=}\NormalTok{ v}\OperatorTok{.}\NormalTok{ReadInConfig}\OperatorTok{()}                          \CommentTok{// fichero opcional}
+\KeywordTok{var}\NormalTok{ cfg Config}\OperatorTok{;}\NormalTok{ v}\OperatorTok{.}\NormalTok{Unmarshal}\OperatorTok{(\&}\NormalTok{cfg}\OperatorTok{,}\NormalTok{ viper}\OperatorTok{.}\NormalTok{DecodeHook}\OperatorTok{(}\NormalTok{mapstructure}\OperatorTok{.}\NormalTok{StringToTimeDurationHookFunc}\OperatorTok{()))}
+\NormalTok{cfg}\OperatorTok{.}\NormalTok{ResolveSecretFiles}\OperatorTok{()}                      \CommentTok{// *\_file → valor}
+\NormalTok{cfg}\OperatorTok{.}\NormalTok{Validate}\OperatorTok{()}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{itemize}
+\tightlist
+\item
+  Ejemplos de entorno: \code{MCPDS_CONNECTOR_BASE_URL},
+  \code{MCPDS_CONNECTOR_AUTH_MODE},
+  \code{MCPDS_CONNECTOR_AUTH_TOKEN},
+  \code{MCPDS_CONNECTOR_AUTH_OIDC_CLIENT_SECRET},
+  \code{MCPDS_SERVER_TRANSPORT}, \code{MCPDS_STORE_DSN}.
+\item
+  Listas/mapas (peers) desde entorno:
+  \code{MCPDS_CONNECTOR_PEERS} como JSON
+  (\code{[{"alias":"provider-a","did":"did:web:…"}]}).
+\item
+  \code{config print} vuelca la config efectiva con secretos
+  enmascarados y el origen de cada clave.
+\item
+  Sin recarga en caliente en v1 (los cambios de token llegan
+  por OIDC o reinicio).
+\end{itemize}
+
+\subsection{Fichero de ejemplo}\label{fichero-de-ejemplo}
+
+Ver apéndice A.
+
+\section{Observabilidad}\label{observabilidad}
+
+\subsection{Logs}\label{logs}
+
+\code{log/slog} JSON a stderr (o fichero). Campos fijos:
+\code{service}, \code{version}, \code{invocation_id},
+\code{session_id}, \code{tool}, \code{trace_id},
+\code{span_id}. Niveles: \code{debug} incluye rutas
+upstream; nunca cuerpos ni tokens. Puente opcional a OTLP
+logs (\code{otelslog}) para Loki.
+
+\subsection{Trazas}\label{trazas}
+
+\begin{itemize}
+\tightlist
+\item
+  Raíz: \code{mcp.tool/<name>} (kind server). Atributos:
+  \code{mcp.tool}, \code{mcp.session_id},
+  \code{mcp.client.name}, \code{mcpds.invocation_id},
+  \code{mcpds.connector.state},
+  \code{mcpds.result.truncated}, \code{error.type}.
+\item
+  Hijos: \code{core.<op>} (p.ej.
+  \code{core.wait_negotiation} con eventos por cada polling)
+  y spans HTTP cliente de \code{otelhttp} con
+  \code{http.route} plantilla y \code{server.address}.
+\item
+  Propagación W3C hacia el ds-agent, que ya extrae
+  \code{traceparent} (\code{ymir_boot} +
+  \code{tracing-opentelemetry}): la traza cubre MCP →
+  consumidor → proveedor → dataplane en el mismo Jaeger del
+  stack de \code{ds-protocol}.
+\item
+  Sondas en trazas propias \code{connector.probe},
+  muestreadas al 10 \% salvo errores.
+\item
+  Config estándar OTel por entorno
+  (\code{OTEL_EXPORTER_OTLP_ENDPOINT},
+  \code{OTEL_SERVICE_NAME},
+  \code{OTEL_RESOURCE_ATTRIBUTES}).
+\end{itemize}
+
+\subsection{Métricas}\label{muxe9tricas}
+
+Instrumentos OTel; exportados por OTLP y/o Prometheus en
+\code{/metrics} del admin.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3650}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3232}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3118}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Métrica
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tipo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Etiquetas
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\code{mcpds_tool_invocations_total} & counter & \code{tool},
+\code{status}, \code{error_code} \\
+\code{mcpds_tool_duration_seconds} & histogram &
+\code{tool}, \code{status} \\
+\code{mcpds_tool_result_bytes} & histogram & \code{tool} \\
+\code{mcpds_tool_truncated_total} & counter & \code{tool} \\
+\code{mcpds_rate_limited_total} & counter & \code{tool} \\
+\code{mcpds_upstream_requests_total} & counter &
+\code{route}, \code{method}, \code{status_class} \\
+\code{mcpds_upstream_duration_seconds} & histogram &
+\code{route}, \code{method} \\
+\code{mcpds_connector_state} & gauge (1 en el estado actual)
+& \code{state} \\
+\code{mcpds_connector_probe_latency_seconds} & histogram &
+--- \\
+\code{mcpds_connector_transitions_total} & counter &
+\code{from}, \code{to} \\
+\code{mcpds_token_expiry_seconds} & gauge & --- \\
+\code{mcpds_operations_active} & gauge & \code{kind},
+\code{state} \\
+\code{mcpds_negotiation_wait_seconds} & histogram &
+\code{outcome} \\
+\code{mcpds_store_write_errors_total} & counter & --- \\
+\code{mcpds_mcp_sessions_active} & gauge &
+\code{transport} \\
+\end{longtable}
+}
+
+Se entrega un dashboard Grafana
+(\code{deploy/grafana/mcp-dsagent.json}) que se suma al
+\code{agents.json} del stack de \code{ds-protocol}.
+
+\subsection{\texorpdfstring{Admin HTTP (\texttt{admin.addr},
+def.
+\texttt{127.0.0.1:9464})}{Admin HTTP (, def. )}}\label{admin-http-admin.addr-def.-127.0.0.19464}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4668}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5332}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Ruta
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Descripción
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\code{GET /healthz} & proceso vivo \\
+\code{GET /readyz} & store accesible y conector no
+\code{DOWN} (configurable) \\
+\code{GET /metrics} & Prometheus \\
+\code{GET /admin/status} & estado de conexión + últimas
+transiciones \\
+\code{GET /admin/invocations?tool=&status=&session=&since=&limit=}
+& auditoría \\
+\code{GET /admin/invocations/{id}} & invocación + llamadas
+upstream \\
+\code{GET /admin/operations?kind=&state=} &
+negociaciones/transferencias del MCP \\
+\code{GET /admin/tools} & definiciones completas de las
+herramientas (esquemas y anotaciones) \\
+\code{POST /admin/tools/{name}/call} & llama a una
+herramienta por la sesión MCP en memoria de la consola
+(auditada) \\
+\code{GET /admin/info} & versión, transporte, versión de
+esquema y configuración efectiva enmascarada \\
+\code{POST /admin/probe} & fuerza una sonda del conector \\
+\code{GET /ui/} & consola web embebida (solo en binarios con
+\code{-tags gui}) \\
+\end{longtable}
+}
+
+Protegido con \code{admin.token} (bearer) salvo
+\code{healthz}/\code{readyz}/\code{metrics} si
+\code{admin.public_probes: true}.
+
+\subsection{\texorpdfstring{Consola web
+(\texttt{gui/})}{Consola web ()}}\label{consola-web-gui}
+
+Misma pila que la consola del ds-agent: React 18, TanStack
+Router (rutas por fichero) y Query, Tailwind 3 con el preset
+de \code{@eunomia/ui} 0.3.0 (ymir). Se compila con
+\code{pnpm build:embed} en \code{internal/webui/dist} y el
+binario la sirve en \code{/ui/} del listener admin
+(\code{task build:gui}, o la etapa \code{gui-builder} del
+Dockerfile). En desarrollo, \code{task gui:dev} arranca Vite
+en \code{:5373} con proxy a \code{/admin}.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.7500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Página
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenido
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Overview & estado del conector, invocaciones y errores de 24
+h, operaciones abiertas, p50/p95 por herramienta \\
+Invocations & auditoría filtrable; el detalle muestra
+argumentos saneados y llamadas al ds-agent, con «Run
+again» \\
+Operations & negociaciones y transferencias iniciadas por el
+MCP \\
+Tools & catálogo cerrado; cada herramienta tiene un
+playground que llama por
+\code{POST /admin/tools/{name}/call} \\
+Connection & máquina de estados, circuit breakers,
+transiciones y sonda manual \\
+Server & versión y configuración efectiva enmascarada \\
+\end{longtable}
+}
+
+El token admin se pide al entrar y vive solo en
+\code{sessionStorage}; si \code{admin.token} está vacío no
+se pide. Las llamadas desde la consola se auditan como
+cliente \code{mcp-dsagent-console} y pasan por la misma
+validación y rate limit. \code{@eunomia/ui} va empaquetado
+en \code{gui/vendor/} porque el tarball de la release
+\code{ui-v0.3.0} de ymir no está publicado.
+
+\section{Seguridad y gobierno}\label{seguridad-y-gobierno}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.3321}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.6679}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Riesgo (paper §VII)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Medida
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Herramientas demasiado permisivas & Lista cerrada,
+allowlist, sin modo \code{direct} ni \code{http+push};
+\code{auto_contract} activo (decisión del usuario) pero solo
+con la primera oferta, sin contraofertas, y etiquetado
+\code{eunomia:agent: "mcp"}. \\
+Prompt injection que lleva a exfiltración/SSRF & El LLM
+nunca aporta URLs: endpoints salen del ds-agent y se validan
+contra hosts permitidos; \code{path} y \code{params}
+saneados. \\
+Fuga de credenciales & Tokens en tipo \code{secret},
+redacción en logs/BD/respuestas, token de dataplane solo en
+memoria. \\
+Aceptación de términos no deseados & Nunca se aceptan
+contraofertas; con varias ofertas se pide decisión
+explícita. \\
+Abuso / bucles del agente & Rate limit, \code{wait_seconds}
+acotado, timeouts por herramienta, límite de tamaño de
+resultado. \\
+Acceso no autenticado al MCP remoto & Auth de entrada
+obligatoria en HTTP (el arranque falla si
+\code{transport=http} sin tokens ni JWKS, salvo
+\code{insecure: true}). \\
+Metadatos sensibles del catálogo & \code{include_raw_offers}
+desactivado; resúmenes por defecto. \\
+Auditoría & Toda invocación queda registrada con traza;
+consultable por admin. \\
+Identidad por invocación (SSI, trabajo futuro) & El pipeline
+tiene un hueco explícito \code{Authorizer} (no-op en v1)
+para validar credenciales por llamada. \\
+\end{longtable}
+}
+
+\section{Pruebas}\label{pruebas}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.1720}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3534}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4745}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Nivel
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Qué
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cómo
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Núcleo & casos de uso, máquina de estados, polling,
+filtrado/paginación, idempotencia & dobles a mano de
+\code{Connector}/\code{Store} y \code{Clock} falso \\
+Adaptador ds-agent & mapeo de rutas, cabeceras, JSON-LD,
+errores, reintentos, breaker & \code{httptest.Server} con
+fixtures reales en \code{testdata/} \\
+Store & migraciones, CRUD, purga & SQLite en memoria;
+Postgres con \code{testcontainers-go} (tag
+\code{integration}) \\
+MCP & \code{tools/list}, esquemas golden, errores, truncado
+& cliente en memoria del SDK
+(\code{mcp.NewInMemoryTransports}) \\
+Contrato & que las rutas usadas existen en el ds-agent &
+test que lee
+\code{ds-protocol/static/specs/openapi/merged_openapi.json}
+(excepto rutas RPC de transfers, ausentes del spec y
+cubiertas por E2E) \\
+E2E & flujo del paper y flujo completo & \code{eval} contra
+\code{ds-protocol/examples/docker-compose.yaml} (tag
+\code{e2e}) \\
+\end{longtable}
+}
+
+\section{Dependencias}\label{dependencias}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.2804}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.7196}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Necesidad
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Librería
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+MCP & \code{github.com/modelcontextprotocol/go-sdk} \\
+CLI / config & \code{spf13/cobra}, \code{spf13/viper} \\
+SQLite / Postgres & \code{modernc.org/sqlite},
+\code{jackc/pgx/v5} \\
+Migraciones & \code{pressly/goose/v3} (SQL embebido) \\
+OIDC & \code{golang.org/x/oauth2}
+(\code{clientcredentials}) \\
+Observabilidad & \code{go.opentelemetry.io/otel} (+
+\code{otlptracegrpc}, \code{otlpmetricgrpc},
+\code{exporters/prometheus}, \code{contrib/.../otelhttp}),
+\code{log/slog} \\
+Resiliencia & \code{sony/gobreaker/v2},
+\code{golang.org/x/time/rate} \\
+IDs & \code{oklog/ulid/v2} \\
+Tests & \code{testing}, \code{httptest},
+\code{testcontainers-go} \\
+\end{longtable}
+}
+
+\section{Plan de entrega}\label{plan-de-entrega}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.0924}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4408}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Hito
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenido
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Criterio de salida
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+H1 & Esqueleto: config Viper, telemetry, store SQLite +
+migraciones, MCP stdio, \code{connector_status} + prober &
+\code{connector_status} correcto contra ds-agent en modo
+\code{static} y con token erróneo (\code{UNAUTHORIZED}) \\
+H2 & Descubrimiento: \code{list_providers},
+\code{list_datasets}, \code{get_dataset_metadata} (peer y
+local), auditoría completa & Pasos 1-3 del paper con
+\code{eval} \\
+H3 & Contratación y acceso: negociación, acuerdos,
+transferencia, dataplane, \code{stop_transfer} & Flujo
+completo hasta datos del mock vía proxy \\
+H4 & HTTP transport + auth de entrada, OIDC, admin HTTP,
+métricas, dashboard & Traza única MCP→consumidor→proveedor
+visible en Jaeger \\
+H5 & \code{auto_contract}, \code{allow_direct}, tests
+golden, contrato, E2E en CI, Docker & Evaluación
+reproducible con un comando \\
+\end{longtable}
+}

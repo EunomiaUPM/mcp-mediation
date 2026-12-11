@@ -1,0 +1,444 @@
+\chapter{Requisitos}\label{requisitos}
+
+Capa de mediación MCP sobre la API del \textbf{ds-agent} de
+Eunomia (repo \code{ds-protocol}), reescrita en Go a partir
+del prototipo
+\href{https://github.com/jaimealruiz/mcp-dsp}{\code{jaimealruiz/mcp-dsp}}.
+Sirve como implementación de validación del paper
+\emph{``Bridging LLM Agents and Data Spaces: An
+Architectural Mediation Approach using the Model Context
+Protocol''} (arXiv 2609.30341).
+
+\section{Contexto y punto de
+partida}\label{contexto-y-punto-de-partida}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.1863}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3991}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4146}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Prototipo \code{mcp-dsp} (TS)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Este proyecto (Go)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Herramientas & 3 (\code{list_datasets},
+\code{get_dataset_metadata}, \code{query_data_service}) &
+Lista cerrada de 11, agrupadas en descubrimiento,
+contratación, acceso y estado \\
+API destino & Rutas antiguas de Rainbow
+(\code{/api/v1/catalogs},
+\code{/api/v1/datasets/{id}}\ldots) que \textbf{ya no
+existen} en el ds-agent & Rutas actuales:
+\code{/api/v1/catalog-agent/*},
+\code{/dsp/current/{catalog,negotiations,transfers}/rpc/*},
+dataplane proxy \\
+Acceso a datos & \code{GET endpointURL?filtros} directo,
+saltándose contrato y transferencia & Negociación → acuerdo
+→ transferencia \code{http+pull} → proxy del dataplane del
+consumidor con token de capacidad \\
+Auth hacia el conector & Ninguna & Token estático o OIDC
+(Keycloak) con refresco, cabecera configurable \\
+Transporte MCP & stdio & stdio y Streamable HTTP \\
+Persistencia & Ninguna & Registro de invocaciones, llamadas
+upstream, operaciones en curso y estado de conexión \\
+Observabilidad & \code{console.error} & slog JSON, trazas y
+métricas OpenTelemetry, \code{/metrics}, health \\
+Configuración & 1 variable de entorno & \code{config.yaml} +
+variables de entorno vía Viper \\
+\end{longtable}
+}
+
+El paper deja explícitamente como trabajo futuro:
+contratación, transferencia, dataplane, autenticación,
+auditoría, rate limiting y allowlists (secciones V, VII,
+VIII). Este proyecto los cubre \textbf{sin replicar la
+lógica de gobierno del conector}: toda decisión de
+identidad, política y contrato sigue siendo autoritativa en
+el ds-agent (paper §III).
+
+\section{Alcance}\label{alcance}
+
+\textbf{Dentro}
+
+\begin{itemize}
+\tightlist
+\item
+  Servidor MCP con una lista \textbf{cerrada} de
+  herramientas (no se generan a partir del OpenAPI; paper
+  §II).
+\item
+  Rol principal: el MCP habla con el ds-agent
+  \textbf{consumidor} (el que tiene usuario/token del
+  operador) y, a través de él, con catálogos de proveedores
+  remotos. Rol secundario: lectura del catálogo
+  \textbf{local} (modo del paper, contra un proveedor).
+\item
+  Orquestación de llamadas a la API (secuenciar RPCs,
+  esperar estados) para que una herramienta resuelva una
+  intención completa del LLM.
+\item
+  Persistencia de auditoría y de estado de conexión.
+\item
+  Cliente de evaluación determinista y servicio de datos
+  mock, reescritos en Go.
+\end{itemize}
+
+\textbf{Fuera}
+
+\begin{itemize}
+\tightlist
+\item
+  Gestión del catálogo (crear datasets, políticas,
+  plantillas), onboarding GNAP/SSI, keystore, wallet.
+\item
+  Decidir políticas ODRL o aceptar contraofertas con lógica
+  propia: se devuelven al LLM/operador.
+\item
+  Lado proveedor de la negociación (lo resuelve el ds-agent
+  proveedor).
+\item
+  Modificar el ds-agent. Todo va por su API HTTP
+  pública/admin.
+\end{itemize}
+
+\section{Actores}\label{actores}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.3109}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.6891}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Actor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Descripción
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Cliente MCP / LLM & Claude Desktop, Claude Code, un agente o
+el cliente de evaluación. Descubre e invoca herramientas. \\
+Operador & Configura el servidor (\code{config.yaml}/env),
+consulta auditoría y estado. \\
+ds-agent consumidor & Conector Eunomia al que se conecta el
+MCP. Autentica al usuario (OAuth/Keycloak o modo
+\code{static}). \\
+ds-agent proveedor & Peer remoto. El MCP no le habla
+directamente salvo en modo \code{local} (catálogo
+propio). \\
+Backend de datos & Servicio detrás del dataplane del
+proveedor (en evaluación, el mock). \\
+Stack de observabilidad & OTel Collector, Jaeger,
+Prometheus, Loki, Grafana
+(\code{ds-protocol/deployment/dev/docker-compose.observability.yaml}). \\
+\end{longtable}
+}
+
+\section{Requisitos
+funcionales}\label{requisitos-funcionales}
+
+\subsection{Protocolo MCP}\label{protocolo-mcp}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{RF-01} Implementar MCP (JSON-RPC 2.0) con el SDK
+  oficial de Go: \code{initialize}, \code{tools/list},
+  \code{tools/call}, \code{resources/list},
+  \code{resources/read}.
+\item
+  \textbf{RF-02} Transportes: \code{stdio} (paper,
+  desarrollo) y Streamable HTTP (despliegue remoto/sidecar),
+  seleccionables por configuración. Con stdio, nada que no
+  sea JSON-RPC sale por stdout.
+\item
+  \textbf{RF-03} Cada herramienta publica \code{inputSchema}
+  y \code{outputSchema} JSON Schema, título, descripción
+  orientada al LLM y anotaciones (\code{readOnlyHint},
+  \code{destructiveHint}, \code{idempotentHint},
+  \code{openWorldHint}).
+\item
+  \textbf{RF-04} El resultado de cada herramienta se
+  devuelve como \code{structuredContent} y además como
+  bloque \code{text} JSON (compatibilidad con clientes
+  antiguos y con el cliente de evaluación del paper).
+\item
+  \textbf{RF-05} Los errores de negocio se devuelven como
+  resultado con \code{isError: true} y un objeto
+  \code{{code, message, retryable, hint}}; los errores de
+  protocolo (args inválidos, herramienta desconocida) como
+  error JSON-RPC.
+\end{itemize}
+
+\subsection{Herramientas (detalle en
+capítulo 2)}\label{herramientas-detalle-en-02-herramientas.md}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{RF-10} Lista cerrada: \code{connector_status},
+  \code{list_providers}, \code{list_datasets},
+  \code{get_dataset_metadata}, \code{negotiate_access},
+  \code{get_negotiation}, \code{list_agreements},
+  \code{start_transfer}, \code{get_transfer},
+  \code{query_data_service}, \code{stop_transfer}. Se
+  conservan los tres nombres del paper con semántica
+  compatible.
+\item
+  \textbf{RF-11} Allowlist: cada herramienta puede
+  habilitarse/deshabilitarse en configuración; las
+  deshabilitadas no se anuncian en \code{tools/list}.
+\item
+  \textbf{RF-12} Descubrimiento paginado y filtrable
+  (\code{query}, \code{keyword}, \code{limit},
+  \code{offset}) para no saturar el contexto (paper §V.B).
+  \code{limit} máximo configurable (por defecto 50).
+\item
+  \textbf{RF-13} Los proveedores se referencian por
+  \textbf{alias} configurados (\code{provider-a}) o por DID;
+  el servidor resuelve el DID y la dirección DSP. El LLM no
+  necesita conocer \code{providerAddress}. Si un peer solo
+  tiene \code{url}, el DID se lee de
+  \code{<url>/.well-known/did.json} (los DIDs del ds-agent
+  los genera el wallet en el onboarding, no son fijos).
+\item
+  \textbf{RF-14} \code{negotiate_access} inicia la
+  negociación y espera, hasta \code{wait_seconds}, a un
+  estado estable; si el proveedor contraoferta, devuelve el
+  estado y la contraoferta sin aceptarla.
+\item
+  \textbf{RF-15} \code{start_transfer} crea una
+  transferencia \code{http+pull} con \code{autoStart} y
+  espera a \code{STARTED}.
+\item
+  \textbf{RF-16} \code{query_data_service} lee datos a
+  través del proxy del dataplane del consumidor usando el
+  token de capacidad de la transferencia; el token
+  \textbf{nunca} se devuelve al LLM ni se persiste en claro.
+\item
+  \textbf{RF-17} Modo \code{direct} del paper (invocar
+  \code{endpointURL} del data service sin contrato) solo
+  disponible si
+  \code{tools.query_data_service.allow_direct: true};
+  desactivado por defecto y marcado en auditoría.
+\item
+  \textbf{RF-18} Herramienta compuesta opcional:
+  \code{query_data_service} acepta \code{dataset_id} +
+  \code{provider} y, si
+  \code{orchestration.auto_contract: true}, encadena
+  negociación → transferencia → consulta reutilizando
+  acuerdos y transferencias vivas.
+\item
+  \textbf{RF-19} Recursos MCP de solo lectura:
+  \code{dsagent://status} (estado de conexión) y
+  \code{dsagent://invocations/recent}.
+\end{itemize}
+
+\subsection{Conexión con el
+conector}\label{conexiuxf3n-con-el-conector}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{RF-20} La conexión se define en
+  \code{config.yaml}: URL base, versión de API, modo de
+  auth, token/credenciales, cabecera del token, timeouts,
+  TLS, peers.
+\item
+  \textbf{RF-21} Toda clave es sobreescribible por entorno
+  (\code{MCPDS_CONNECTOR_TOKEN}, \ldots) mediante Viper. Los
+  secretos pueden venir de fichero (\code{token_file}).
+\item
+  \textbf{RF-22} Modos de autenticación: \code{none}
+  (ds-agent en \code{oauth.provider: static}), \code{static}
+  (token fijo), \code{oidc} (client credentials o password
+  grant contra Keycloak, con refresco antes de expirar).
+\item
+  \textbf{RF-23} Un \emph{prober} periódico comprueba salud
+  (\code{/health}, \code{/health/circuits}), versión DSP
+  (\code{/.well-known/dspace-version}) e identidad/auth
+  (\code{/api/v1/mates/myself}), y mantiene un estado
+  \code{UNKNOWN | UP | DEGRADED | UNAUTHORIZED | DOWN}.
+\item
+  \textbf{RF-24} Cada transición de estado se persiste con
+  causa. El estado actual se expone por herramienta, recurso
+  MCP y endpoint admin.
+\item
+  \textbf{RF-25} Si el conector está \code{DOWN} o
+  \code{UNAUTHORIZED}, las herramientas fallan rápido con un
+  error explicativo (\code{connector_unavailable},
+  \code{connector_unauthorized}) en vez de agotar timeouts.
+\end{itemize}
+
+\subsection{Persistencia}\label{persistencia}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{RF-30} Registrar cada invocación MCP: id, sesión,
+  cliente (\code{clientInfo}), herramienta, argumentos
+  saneados, hash de argumentos, resultado (resumen y
+  tamaño), error, duración, \code{trace_id}.
+\item
+  \textbf{RF-31} Registrar cada llamada al ds-agent asociada
+  a una invocación: método, plantilla de ruta, estado HTTP,
+  duración, error, reintentos.
+\item
+  \textbf{RF-32} Registrar operaciones de larga duración
+  iniciadas por el MCP (negociaciones y transferencias) con
+  su correlación (\code{negotiation_id},
+  \code{agreement_id}, \code{transfer_id},
+  \code{dataplane_id}, proveedor, dataset) para
+  reutilizarlas entre sesiones.
+\item
+  \textbf{RF-33} Registrar historial de estado de conexión y
+  la última sonda.
+\item
+  \textbf{RF-34} Política de retención configurable (días)
+  con purga periódica.
+\item
+  \textbf{RF-35} Backend SQLite por defecto (sin CGO);
+  PostgreSQL opcional con la misma interfaz.
+\end{itemize}
+
+\subsection{Administración}\label{administraciuxf3n}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{RF-40} Servidor HTTP admin separado:
+  \code{/healthz}, \code{/readyz}, \code{/metrics},
+  \code{/admin/status}, \code{/admin/invocations},
+  \code{/admin/invocations/{id}}, \code{/admin/operations}.
+  Protegido por token admin.
+\item
+  \textbf{RF-41} CLI: \code{serve}, \code{eval},
+  \code{migrate}, \code{config print} (con secretos
+  enmascarados), \code{version}.
+\end{itemize}
+
+\section{Requisitos no
+funcionales}\label{requisitos-no-funcionales}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.1240}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2025}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.6735}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Id
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Categoría
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Requisito
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+RNF-01 & No intrusión & Cero cambios en el ds-agent; solo
+API HTTP. \\
+RNF-02 & Separación & Ninguna decisión de política/contrato
+en el MCP; solo secuenciación de llamadas y validación
+sintáctica. \\
+RNF-03 & Arquitectura & Puertos y adaptadores: el núcleo no
+importa HTTP, MCP, SQL ni OTel. Nombres libres, sin
+dogmatismo. \\
+RNF-04 & Observabilidad & Traza por invocación con spans
+hijos por llamada upstream; propagación W3C
+\code{traceparent} al ds-agent (que ya la soporta) para ver
+la cadena MCP → consumidor → proveedor en Jaeger. \\
+RNF-05 & Observabilidad & Logs JSON (slog) a stderr con
+\code{trace_id}, \code{invocation_id}, \code{tool}. \\
+RNF-06 & Observabilidad & Métricas: invocaciones, latencias,
+llamadas upstream, estado del conector, expiración de token,
+operaciones activas. \\
+RNF-07 & Seguridad & Tokens y secretos redactados en logs,
+BD y respuestas. Token de dataplane solo en memoria. \\
+RNF-08 & Seguridad & Validación estricta de entrada (schema
++ reglas: URNs, longitudes, sin CR/LF, sin hosts
+arbitrarios). \\
+RNF-09 & Seguridad & En HTTP, auth de entrada (bearer
+estático o JWT) y límite de tamaño de petición. \\
+RNF-10 & Robustez & Timeouts por llamada, reintentos con
+backoff solo en GET idempotentes, circuit breaker por
+host. \\
+RNF-11 & Gobierno & Rate limit global y por herramienta
+(token bucket). \\
+RNF-12 & Contexto LLM & Respuestas truncadas a
+\code{max_result_bytes} con indicador \code{truncated} y
+pista de paginación. \\
+RNF-13 & Rendimiento & p95 de sobrecarga propia \textless{}
+20 ms (sin contar el ds-agent). \\
+RNF-14 & Portabilidad & Binario único estático, imagen
+distroless, Go 1.27. \\
+RNF-15 & Reproducibilidad & Evaluación determinista
+ejecutable con un solo comando contra
+\code{ds-protocol/examples/docker-compose.yaml}. \\
+RNF-16 & Contratos & Los esquemas de herramientas están
+versionados; un test golden falla si cambian sin subir
+versión (paper §VIII). \\
+RNF-17 & Calidad & Cobertura de tests del núcleo ≥ 80 \%;
+tests de adaptador contra un ds-agent falso
+(\code{httptest}). \\
+\end{longtable}
+}
+
+\section{Supuestos y preguntas
+abiertas}\label{supuestos-y-preguntas-abiertas}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.0635}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2876}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3144}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3346}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\#
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tema
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Situación
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Decisión provisional
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Q1 & ¿El proveedor avanza solo REQUESTED→AGREED? & No se ha
+confirmado en el código; el tutorial menciona una ruta de
+flujo automático que no existe. & El MCP espera; si queda en
+\code{OFFERED} devuelve \code{needs_decision}.
+Auto-verificación del lado consumidor configurable. \\
+Q2 & ¿\code{bff-rpc/setup-request} (fuerza \code{autoStart})
+o \code{rpc/setup-request} con \code{autoStart: true}? &
+Ambas existen; \code{rpc/*} de transferencias no está en el
+OpenAPI. & \code{rpc/setup-request} con
+\code{autoStart: true}; fallback configurable a
+\code{bff-rpc}. \\
+Q3 & Forma de \code{/api/v1/mates} & Sin verificar campo a
+campo. & Adaptador tolerante; test de contrato contra el
+ds-agent real. \\
+Q4 & Token de usuario en prod tras oauth2-proxy &
+\code{/dsp/.../rpc/*} pasa directo y el agente valida el
+token. & Enviar \code{Authorization: Bearer} por defecto;
+cabecera configurable (\code{x-eunomia-user-token}). \\
+Q5 & Claim \code{role} en tokens de service account &
+Requiere mapper en el realm. & Documentar en despliegue; el
+prober detecta \code{UNAUTHORIZED}. \\
+Q6 & Postman ``Pull data'' sin token & Contradice el proxy
+\emph{fail-closed}. & Seguir el código: siempre
+\code{Authorization: Bearer <token>}. \\
+\end{longtable}
+}

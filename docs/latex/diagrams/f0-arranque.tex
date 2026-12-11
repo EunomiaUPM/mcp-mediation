@@ -1,0 +1,18 @@
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\participant{M}{0}{Servidor MCP}\participant{S}{6}{Store}\participant{A}{11}{ds-agent}
+\foreach \p in {M,S,A}{\lifeline{\p}{11}}
+\act{M}{1}{Viper: defaults $\rightarrow$ config.yaml $\rightarrow$ env MCPDS\_* $\rightarrow$ flags}
+\act{M}{2}{validar config (URLs, modo auth, peers, tools)}
+\act{M}{3}{telemetría: slog + OTel (OTLP opcional)}
+\mess{M}{S}{4}{abrir + migraciones (goose, embebidas)}
+\act{M}{5}{TokenSource (none | static | oidc)}
+\mess{M}{A}{6}{sonda inicial: health, dspace-version, mates/myself}
+\reply{A}{M}{7}{UP / DEGRADED / UNAUTHORIZED / DOWN}
+\mess{M}{S}{8}{connector\_state\_transitions (UNKNOWN $\rightarrow$ X)}
+\act{M}{9}{registrar herramientas habilitadas (allowlist)}
+\act{M}{10}{arrancar workers: prober, purga, admin HTTP}
+\act{M}{11}{arrancar transporte MCP (stdio | streamable HTTP)}
+\end{tikzpicture}}
+\caption{F0 · Arranque del servidor.}
+\end{figure}
