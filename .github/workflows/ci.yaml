@@ -1,0 +1,93 @@
+# Checks every push and pull request: Go (format, vet, race tests, conformance traceability, vulnerabilities)
+# and the web console (typecheck, embedded build, Go build with the console inside).
+name: ci
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: go.mod and go.sum are tidy
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Format
+        run: test -z "$(gofmt -l cmd internal conformance deploy)" || (gofmt -l cmd internal conformance deploy; exit 1)
+
+      - name: Vet
+        run: go vet ./...
+
+      # Includes the tool-schema golden file and the conformance suite (TestT_*) against in-process fakes.
+      - name: Tests
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Coverage
+        run: |
+          {
+            echo "### Coverage"
+            echo ""
+            echo '```'
+            go tool cover -func=coverage.out | tail -1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Requirement traceability is complete and up to date
+        run: |
+          go run ./conformance/trace | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --exit-code -- TRACEABILITY.md
+
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  console:
+    name: Web console
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: gui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: gui/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: gui
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and build into internal/webui/dist
+        working-directory: gui
+        run: pnpm build:embed
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build with the console embedded
+        run: CGO_ENABLED=0 go build -trimpath -tags gui -o bin/mcp-dsagent ./cmd/mcp-dsagent
