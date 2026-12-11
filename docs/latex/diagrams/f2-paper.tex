@@ -1,0 +1,22 @@
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\participant{C}{0}{Cliente}\participant{M}{3.6}{MCP}\participant{A}{10}{ds-agent consumidor}\participant{P}{14.6}{ds-agent proveedor}
+\foreach \p in {C,M,A,P}{\lifeline{\p}{15}}
+\mess{C}{M}{1}{tools/list}
+\reply{M}{C}{2}{11 herramientas}
+\mess{C}{M}{3}{list\_datasets \{provider, limit:5\}}
+\mess{M}{A}{4}{POST /dsp/current/catalog/rpc/setup-catalog-request}
+\mess{A}{P}{5}{DSP CatalogRequestMessage (GNAP)}
+\reply{P}{A}{6}{dcat:Catalog}
+\reply{A}{M}{7}{RpcCatalogResult}
+\act{M}{8}{cachear, filtrar, paginar, resumir}
+\reply{M}{C}{9}{\{datasets, total, next\_offset\}}
+\mess{C}{M}{10}{get\_dataset\_metadata \{dataset\_id\}}
+\mess{M}{A}{11}{POST …/catalog/rpc/setup-dataset-request}
+\mess{A}{P}{12}{DSP dataset request}
+\reply{P}{A}{13}{dcat:Dataset (+hasPolicy, distribution)}
+\reply{A}{M}{14}{RpcCatalogResult}
+\reply{M}{C}{15}{\{offers, distributions, contract\_status\}}
+\end{tikzpicture}}
+\caption{F2 · Validación del paper: descubrimiento y metadatos.}
+\end{figure}

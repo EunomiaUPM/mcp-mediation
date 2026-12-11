@@ -1,0 +1,24 @@
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize,
+  st/.style={draw=seqblue,fill=seqfill,rounded rectangle,minimum width=2.6cm,minimum height=0.8cm,font=\sffamily\footnotesize\bfseries},
+  ar/.style={-{Latex[length=2mm]},thin},lb/.style={inner sep=2pt,align=center}]
+\node[circle,fill=black,inner sep=2.5pt] (i) at (0,1.3) {};
+\node[st] (u) at (0,0) {UNKNOWN};
+\node[st] (up) at (-4.5,-3) {UP};
+\node[st] (dn) at (4.5,-3) {DOWN};
+\node[st] (dg) at (0.5,-6.2) {DEGRADED};
+\node[st] (ua) at (-8,-6.5) {UNAUTHORIZED};
+\draw[ar] (i)--(u);
+\draw[ar] (u)--node[lb,above left]{health OK + auth OK}(up);
+\draw[ar] (u)--node[lb,above right]{health falla}(dn);
+\draw[ar] (u.west) -| node[lb,pos=0.75,left]{health OK\\+ 401/403} (ua.north);
+\draw[ar] ([yshift=4pt]up.east)--node[lb,above]{N fallos consecutivos}([yshift=4pt]dn.west);
+\draw[ar] ([yshift=-4pt]dn.west)--node[lb,below]{health OK + auth OK}([yshift=-4pt]up.east);
+\draw[ar] ([xshift=-6pt]up.south east) to[bend right=12] node[lb,below left,pos=.7]{circuits degraded /\\latencia alta /\\dspace-version falla}([yshift=2pt]dg.west);
+\draw[ar] ([yshift=8pt]dg.north west) to[bend right=8] node[lb,above right,pos=.45]{todo OK}([xshift=12pt]up.south east);
+\draw[ar] (dg)--node[lb,below right]{N fallos consecutivos}(dn);
+\draw[ar] ([yshift=4pt]up.south west)--node[lb,above left,pos=.3]{401/403 (sonda\\o invocación)}([xshift=-6pt]ua.north east);
+\draw[ar] ([xshift=6pt]ua.east)--node[lb,below right,pos=.2]{token renovado\\+ auth OK}([xshift=8pt]up.south west);
+\end{tikzpicture}
+\caption{F6 · Máquina de estados de la conexión con el conector.}
+\end{figure}

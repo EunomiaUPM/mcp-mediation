@@ -1,0 +1,125 @@
+\chapter{Flujos}\label{flujos}
+
+Participantes: \textbf{C} cliente MCP/LLM · \textbf{M}
+servidor MCP (este proyecto) · \textbf{A} ds-agent
+consumidor · \textbf{P} ds-agent proveedor · \textbf{B}
+backend de datos · \textbf{S} almacén (SQLite/Postgres).
+Todas las flechas M→A llevan el token de usuario y
+\code{traceparent}.
+
+\section{F0 · Arranque}\label{f0-arranque}
+
+\input{diagrams/f0-arranque}
+
+\begin{itemize}
+\tightlist
+\item
+  Si la sonda inicial falla, el servidor \textbf{arranca
+  igualmente} (estado \code{DOWN}) para que el LLM pueda
+  llamar a \code{connector_status} y explicar el problema.
+  \code{startup.require_connector: true} cambia esto a fallo
+  duro.
+\item
+  Con stdio, logs solo a stderr o fichero.
+\end{itemize}
+
+\section{F1 · Ciclo de una invocación
+(genérico)}\label{f1-ciclo-de-una-invocaciuxf3n-genuxe9rico}
+
+\input{diagrams/f1-invocacion}
+
+La escritura en el almacén es asíncrona (canal con buffer y
+batch); si el almacén falla, la invocación no falla: se
+incrementa \code{mcpds_store_write_errors_total} y se
+loguea.
+
+\section{F2 · Validación del paper (descubrimiento →
+metadatos →
+consulta)}\label{f2-validaciuxf3n-del-paper-descubrimiento-metadatos-consulta}
+
+\input{diagrams/f2-paper}
+
+Modo \code{source=local} (réplica literal del paper, M
+apuntando al proveedor):
+\code{GET /api/v1/catalog-agent/datasets},
+\code{/datasets/{id}}, \code{/distributions/dataset/{id}},
+\code{/data-services/{id}}.
+
+\section{\texorpdfstring{F3 · Negociación
+(\texttt{negotiate\_access})}{F3 · Negociación ()}}\label{f3-negociaciuxf3n-negotiate_access}
+
+\input{diagrams/f3-negociacion}
+
+Estados estables para el polling: \code{OFFERED},
+\code{AGREED} (si no hay auto\_verify), \code{FINALIZED},
+\code{TERMINATED}. Backoff 250 ms → 2 s, jitter 20 \%.
+
+\section{\texorpdfstring{F4 · Transferencia y lectura de
+datos (\texttt{start\_transfer} +
+\texttt{query\_data\_service})}{F4 · Transferencia y lectura de datos ( + )}}\label{f4-transferencia-y-lectura-de-datos-start_transfer-query_data_service}
+
+\input{diagrams/f4-transferencia}
+
+\section{\texorpdfstring{F5 · Petición compuesta
+(\texttt{query\_data\_service} con \texttt{dataset\_id} y
+\texttt{auto\_contract})}{F5 · Petición compuesta ( con  y )}}\label{f5-peticiuxf3n-compuesta-query_data_service-con-dataset_id-y-auto_contract}
+
+\input{diagrams/f5-compuesta}
+
+Con varias ofertas nunca se elige por el LLM: se devuelve la
+lista y se le pide una decisión explícita.
+
+\section{F6 · Sonda y máquina de estados de
+conexión}\label{f6-sonda-y-muxe1quina-de-estados-de-conexiuxf3n}
+
+\input{diagrams/f6-estado}
+
+Sonda cada \code{connector.probe.interval} (def. 15 s; 5 s
+mientras \code{DOWN}):
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \code{GET /health} (texto \code{OK}).
+\item
+  \code{GET /health/circuits} → \code{{status, circuits[]}};
+  \code{degraded} ⇒ \code{DEGRADED}.
+\item
+  \code{GET /.well-known/dspace-version} → versiones DSP (se
+  guardan; cambio ⇒ evento).
+\item
+  \code{GET /api/v1/mates/myself} con token → valida auth e
+  identidad del participante.
+\end{enumerate}
+
+Las invocaciones también alimentan el estado (un 401 real ⇒
+\code{UNAUTHORIZED} inmediato; un timeout cuenta como
+fallo). Cada transición: fila en
+\code{connector_state_transitions}, log \code{warn},
+métrica, y notificación \code{resources/updated} de
+\code{dsagent://status}.
+
+\section{F7 · Token OIDC}\label{f7-token-oidc}
+
+\input{diagrams/f7-oidc}
+
+Métrica \code{mcpds_token_expiry_seconds}. Error de
+obtención ⇒ estado \code{UNAUTHORIZED} con causa.
+
+\section{F8 · Purga y apagado}\label{f8-purga-y-apagado}
+
+\begin{itemize}
+\tightlist
+\item
+  Purga cada hora: borra
+  \code{invocations}/\code{upstream_calls} más antiguas que
+  \code{store.retention.invocations_days}, y transiciones
+  según \code{store.retention.state_days}. Las
+  \code{operations} activas no se purgan.
+\item
+  SIGINT/SIGTERM (o EOF en stdin con stdio): dejar de
+  aceptar llamadas, esperar las activas hasta
+  \code{shutdown_timeout}, vaciar el buffer de escritura del
+  almacén, flush de OTel, cerrar BD.
+\end{itemize}

@@ -1,0 +1,751 @@
+% mcp-dsagent user and operator manual. Build: cd docs/manual && tectonic manual.tex
+\documentclass[11pt,a4paper,oneside,parskip=half,headings=standardclasses]{scrreprt}
+
+\usepackage{fontspec}
+\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Scale=MatchLowercase]
+\setmonofont{DejaVuSansMono}[Extension=.ttf,BoldFont=*-Bold,ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique,Scale=0.85]
+\usepackage[spanish,es-noquoting,es-tabla,es-nodecimaldot]{babel}
+\usepackage{newunicodechar}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+
+\usepackage[a4paper,margin=2.3cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{2B5C8A}
+\definecolor{shade}{HTML}{F5F7FA}
+\definecolor{warnbg}{HTML}{FFF6E5}
+\definecolor{warnline}{HTML}{E0A030}
+\usepackage{array,booktabs,longtable,tabularx}
+\usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.25}}
+\AtBeginEnvironment{tabularx}{\small\renewcommand{\arraystretch}{1.25}}
+\setlength{\LTpre}{0.6em}\setlength{\LTpost}{0.6em}
+\usepackage{enumitem}
+\setlist{itemsep=0.15em,topsep=0.3em}
+
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{url}
+\usepackage{xurl}
+\DeclareUrlCommand\code{\urlstyle{tt}}
+
+\usepackage{fvextra}
+\usepackage[framemethod=default]{mdframed}
+\DefineVerbatimEnvironment{codeblock}{Verbatim}{breaklines,breakanywhere,fontsize=\footnotesize}
+\BeforeBeginEnvironment{codeblock}{\begin{mdframed}[backgroundcolor=shade,linewidth=0pt,innertopmargin=4pt,innerbottommargin=4pt,skipabove=0.6em,skipbelow=0.6em]}
+\AfterEndEnvironment{codeblock}{\end{mdframed}}
+\newenvironment{aviso}{\begin{mdframed}[backgroundcolor=warnbg,linecolor=warnline,linewidth=0pt,leftline=true,innerleftmargin=8pt,linewidth=2pt,skipabove=0.6em,skipbelow=0.6em]\small}{\end{mdframed}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\usepackage{scrlayer-scrpage}
+\pagestyle{scrheadings}
+\clearpairofpagestyles
+\ihead{\small\textsf{mcp-dsagent · manual}}
+\ohead{\small\textsf{\leftmark}}
+\cfoot{\small\pagemark}
+\automark{chapter}
+\addtokomafont{disposition}{\color{accent}}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}
+
+\usepackage[hidelinks,unicode]{hyperref}
+\hypersetup{pdftitle={mcp-dsagent: manual de uso y operación},pdfauthor={Eunomia UPM}}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\sffamily\color{accent}\Huge\bfseries mcp-dsagent\par}
+\vspace{0.6cm}
+{\Large Manual de uso, configuración y operación\par}
+\vspace{0.4cm}
+{\large Capa de mediación MCP sobre el ds-agent de Eunomia\par}
+\vspace{2cm}
+\begin{minipage}{0.78\linewidth}\small
+Cómo compilarlo, configurarlo, conectarlo a Claude (Code o Desktop) y a otros clientes MCP, usar sus herramientas
+y su consola web, y operarlo: logs, métricas, trazas, auditoría y resolución de problemas. El diseño interno y
+los requisitos están en el documento \emph{mcp-dsagent: requisitos, flujos y diseño}.
+\end{minipage}
+\vfill
+{\large Versión de esquema de herramientas 1.3.0 · \today\par}
+\end{titlepage}
+
+\tableofcontents
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Qué es y cómo encaja}
+
+\code{mcp-dsagent} es un servidor MCP (\emph{Model Context Protocol}) que deja a un LLM ---Claude u otro cliente
+MCP--- descubrir y consumir datos de un espacio de datos a través del \textbf{ds-agent consumidor} de Eunomia. El LLM
+no habla DSP ni ve credenciales: llama a una \textbf{lista cerrada de 11 herramientas} y el servidor las traduce a
+llamadas autenticadas a la API del ds-agent, que es quien negocia contratos y abre transferencias con los
+proveedores.
+
+\begin{codeblock}
+ Claude / cliente MCP ──stdio o HTTP──▶ mcp-dsagent ──API autenticada──▶ ds-agent consumidor ──DSP──▶ proveedor(es)
+                                          │                                       │
+                                          ├─ SQLite/Postgres (auditoría, estado)   └─ dataplane (proxy http+pull)
+                                          └─ admin :9464 (consola /ui, métricas, API admin)
+\end{codeblock}
+
+Lo que hace por el LLM:
+\begin{itemize}
+  \item \textbf{Descubrir}: proveedores conocidos, sus catálogos y los metadatos de cada dataset.
+  \item \textbf{Contratar}: negocia con la primera oferta del dataset (sin contraofertas) y espera al acuerdo.
+  \item \textbf{Leer}: abre una transferencia \code{http+pull} y consulta el servicio de datos del proveedor a
+        través del proxy del dataplane. Con \code{query_data_service} y un \code{dataset_id} todo lo anterior
+        ocurre en una sola llamada.
+\end{itemize}
+
+Lo que garantiza:
+\begin{itemize}
+  \item El \textbf{token de pull} del dataplane nunca sale del proceso: ni al LLM, ni a logs, ni a la base de datos.
+  \item Cada llamada queda \textbf{auditada} (argumentos saneados, resultado, llamadas al ds-agent, traza).
+  \item Los procesos DSP que inicia van etiquetados con \texttt{eunomia:agent: "mcp"}, para distinguirlos de los
+        que inicia una persona desde la consola del ds-agent.
+  \item Vigila la conexión con el ds-agent (\code{UP}, \code{DEGRADED}, \code{UNAUTHORIZED}, \code{DOWN}) y falla
+        rápido con un error claro si el conector no está disponible.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Instalación}
+
+\section{Requisitos}
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\textbf{Herramienta} & \textbf{Para qué} \\
+\midrule
+Go 1.27 & compilar el servidor y ejecutar los tests \\
+Task (\code{go-task}) & tareas del proyecto (\code{Taskfile.yaml}); también hay un \code{Makefile} equivalente \\
+Node 22 + pnpm 10 & solo para compilar la consola web (\code{gui/}) \\
+Docker & opcional: imagen y \texttt{docker compose} de demostración \\
+ds-agent consumidor & el conector real; en desarrollo, \texttt{task deployment:dev:consumer} en \code{ds-protocol} \\
+\bottomrule
+\end{tabularx}
+
+\section{Compilar}
+\begin{codeblock}
+cd mcp-mediation
+task build        # bin/mcp-dsagent y bin/fake-dsagent, sin consola web
+task build:gui    # compila gui/ y la embebe: bin/mcp-dsagent sirve /ui/
+bin/mcp-dsagent version
+\end{codeblock}
+
+\texttt{task build:gui} es la opción recomendada. Sin la etiqueta \code{gui} el binario funciona igual, pero
+\code{/ui/} no existe.
+
+\section{Imagen Docker}
+\begin{codeblock}
+task docker:build                 # imagen mcp-dsagent:dev (target server, distroless, consola embebida)
+task docker:up                    # demo: mcp-dsagent + ds-agent falso, puertos 8090 (MCP) y 9464 (admin)
+task docker:down
+\end{codeblock}
+En el contenedor el transporte es HTTP. Variables relevantes: \code{MCPDS_SERVER_HTTP_AUTH_TOKENS} (token de los
+clientes MCP), \code{MCPDS_ADMIN_TOKEN} y \code{MCPDS_CONNECTOR_BASE_URL}. Para usar el stack de desarrollo real
+desde Docker, apunta \code{MCPDS_CONNECTOR_BASE_URL} a \code{http://host.docker.internal:1100}.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Primeros pasos}
+
+\section{En 2 minutos, sin ds-agent (ds-agent falso)}
+El repositorio incluye un ds-agent simulado con estado (\code{deploy/fake-dsagent}): catálogo con cinco datasets,
+negociaciones que se aprueban solas y un servicio de datos de prueba.
+\begin{codeblock}
+task eval:fake        # arranca el falso, ejecuta los 8 pasos de evaluación y lo para
+\end{codeblock}
+Para jugar a mano, en dos terminales:
+\begin{codeblock}
+task run:fake                                                   # terminal 1: ds-agent falso en :1199
+MCPDS_CONNECTOR_BASE_URL=http://127.0.0.1:1199 \
+MCPDS_CONNECTOR_PEERS='[{"alias":"provider-a","did":"did:web:provider.fake","url":"http://provider.fake:1200"}]' \
+bin/mcp-dsagent tool call list_datasets                         # terminal 2
+\end{codeblock}
+
+\section{Con el stack de desarrollo de Eunomia}
+\begin{enumerate}
+  \item En \code{ds-protocol}: \texttt{task deployment:dev:provider} y \texttt{task deployment:dev:consumer}
+        (proveedor en \code{:1200}, consumidor en \code{:1100}). En \code{heimdall}:
+        \code{./scripts/run/run-dev.sh} (autoridad en \code{:1500}).
+  \item Carga un catálogo en el proveedor con los scripts de \code{ds-protocol/scripts}.
+  \item Haz el \textit{onboarding} del consumidor con el proveedor: \texttt{task onboard:dev} (llama a
+        \texttt{task env:onboard:dev} de \code{ds-protocol}). Sin él, las herramientas fallan con
+        \code{provider_not_onboarded}.
+  \item Copia la configuración: \texttt{cp deploy/config.example.yaml config.yaml}. Los valores por defecto ya
+        apuntan al consumidor (\code{:1100}) y al proveedor (\code{provider-a}, \code{:1200}).
+  \item Comprueba la conexión: \texttt{bin/mcp-dsagent tool call connector\_status} debe decir \code{UP}.
+\end{enumerate}
+
+\begin{aviso}
+\textbf{Aprobación en el proveedor.} El ds-agent proveedor no acepta contratos solo: alguien tiene que aprobarlos
+en su consola. En desarrollo, el \emph{autopilot} los aprueba por ti:
+\texttt{bin/mcp-dsagent eval autopilot --provider-url http://127.0.0.1:1200}. Es una herramienta de pruebas; no la
+uses contra proveedores reales. Sin aprobación, \code{query_data_service} devuelve \texttt{status: pending} y hay
+que volver a llamarla más tarde.
+\end{aviso}
+
+\section{Evaluación de extremo a extremo}
+\begin{codeblock}
+task eval PROVIDER_URL=http://127.0.0.1:1200
+\end{codeblock}
+Ejecuta por stdio la secuencia de validación del paper: estado, proveedores, datasets, metadatos, consulta (con
+negociación y transferencia), \code{get_transfer}, segunda consulta (reutiliza la transferencia) y
+\code{stop_transfer}. Escribe un informe JSON en \code{stdout} y sale con código distinto de 0 si algún paso falla.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Conectar Claude y otros clientes MCP}
+
+Hay dos transportes:
+\begin{itemize}
+  \item \textbf{stdio} (recomendado en local): el cliente lanza \texttt{mcp-dsagent serve} como proceso hijo y
+        habla por su entrada y salida estándar. No abre ningún puerto MCP y no necesita token.
+  \item \textbf{HTTP} (\emph{Streamable HTTP}, en \code{http://127.0.0.1:8090/mcp}): un servidor de larga vida al
+        que se conectan uno o varios clientes con un token \emph{bearer} (o un JWT).
+\end{itemize}
+
+\begin{aviso}
+Usa \textbf{rutas absolutas} al binario y a \code{config.yaml}: los clientes lanzan el proceso desde una carpeta
+cualquiera (Claude Desktop, desde \code{/}). Las rutas relativas que hay \emph{dentro} de \code{config.yaml}
+(base de datos SQLite, ficheros de secretos, log, CA) se resuelven respecto a la carpeta del propio
+\code{config.yaml}, así que no hace falta tocarlas.
+\end{aviso}
+
+\section{Claude Code (stdio)}
+\begin{codeblock}
+claude mcp add dataspace --scope user \
+  --env MCPDS_ADMIN_ENABLED=false \
+  -- /Users/<tú>/Desktop/mcp-mediation/bin/mcp-dsagent serve -c /Users/<tú>/Desktop/mcp-mediation/config.yaml
+\end{codeblock}
+\begin{itemize}
+  \item \texttt{--scope user} lo deja disponible en todos tus proyectos; \texttt{--scope project} lo escribe en un
+        \code{.mcp.json} versionable del proyecto actual (Claude Code pide aprobarlo la primera vez).
+  \item \code{MCPDS_ADMIN_ENABLED=false}: cada sesión de Claude lanza su propio proceso; así no compiten por el
+        puerto de administración \code{:9464}. La consola y las métricas se sirven desde un servidor aparte
+        (sección~\ref{sec:http}). Si lo dejas activo no pasa nada: el segundo proceso avisa en el log y sigue.
+  \item Comprueba: \texttt{claude mcp list} debe mostrarlo como conectado; dentro de Claude Code, \code{/mcp} lista
+        sus 11 herramientas.
+\end{itemize}
+
+\section{Claude Desktop (stdio)}
+Edita \texttt{\textasciitilde{}/Library/Application Support/Claude/claude\_desktop\_config.json} (macOS) y reinicia la aplicación:
+\begin{codeblock}
+{
+  "mcpServers": {
+    "dataspace": {
+      "command": "/Users/<tú>/Desktop/mcp-mediation/bin/mcp-dsagent",
+      "args": ["serve", "-c", "/Users/<tú>/Desktop/mcp-mediation/config.yaml"],
+      "env": { "MCPDS_ADMIN_ENABLED": "false" }
+    }
+  }
+}
+\end{codeblock}
+Si ya lo tienes en Claude Desktop, \texttt{claude mcp add-from-claude-desktop} lo importa en Claude Code.
+
+\section{Extensión de Claude Desktop (\texttt{.mcpb})}
+La forma sin JSON: un único fichero que se instala con doble clic y se configura con un formulario.
+\begin{codeblock}
+task mcpb            # o: make mcpb      → bin/mcp-dsagent.mcpb (macOS universal, consola incluida)
+task mcpb MCPB_VERSION=0.2.0            # versión semver del paquete (por defecto 0.1.0)
+\end{codeblock}
+Necesita pnpm (consola) y \code{npx}, que descarga la herramienta oficial \code{@anthropic-ai/mcpb} para validar
+y empaquetar. Para instalarla, haz doble clic en \code{bin/mcp-dsagent.mcpb} o arrástralo a
+\textbf{Configuración → Extensiones} de Claude Desktop. El formulario pide:
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\textbf{Campo} & \textbf{Uso} \\
+\midrule
+ds-agent consumer URL & \code{connector.base_url} (por defecto \code{http://127.0.0.1:1100}) \\
+Providers & proveedores con nombre, como \texttt{alias=url} separados por comas; los ya \textit{onboarded} en el ds-agent se añaden solos aunque no estén aquí \\
+Connector authentication / token & \code{none} o \code{static} con su token (guardado como secreto por Claude Desktop) \\
+Web console / port & sirve la consola en \code{http://127.0.0.1:9465/ui/} (desactivada por defecto) \\
+Advanced: config.yaml & fichero opcional para el resto (OIDC, varios proveedores, límites); los campos de arriba mandan \\
+\bottomrule
+\end{tabularx}
+La extensión guarda su base de datos en \code{~/Library/Application Support/mcp-dsagent/}. El manifiesto está en
+\code{deploy/mcpb/manifest.json} y el script en \code{deploy/mcpb/build.sh}; la lista de herramientas que muestra
+Claude Desktop antes de instalar sale de los esquemas \emph{golden}.
+
+\section{Servidor HTTP compartido}\label{sec:http}
+Un único proceso de larga vida que sirve MCP en \code{:8090/mcp} y la consola en \code{:9464/ui/}:
+\begin{codeblock}
+export MCPDS_SERVER_HTTP_AUTH_TOKENS="$(openssl rand -hex 24)"   # uno o varios, separados por comas
+export MCPDS_ADMIN_TOKEN="$(openssl rand -hex 24)"
+bin/mcp-dsagent serve -c config.yaml --transport http
+\end{codeblock}
+Y en el cliente:
+\begin{codeblock}
+claude mcp add --transport http dataspace http://127.0.0.1:8090/mcp \
+  --header "Authorization: Bearer $MCPDS_SERVER_HTTP_AUTH_TOKENS"
+\end{codeblock}
+\begin{itemize}
+  \item \texttt{server.http.auth.mode: jwt} valida JWT contra \code{jwks_url}, \code{issuer} y \code{audience} en
+        lugar de tokens estáticos.
+  \item \texttt{auth.mode: none} solo se acepta con \texttt{server.http.insecure: true}, y solo tiene sentido en
+        local.
+  \item Fuera de \code{127.0.0.1}, pon delante un proxy con TLS (Caddy, nginx) y limita
+        \code{allowed_origins}.
+\end{itemize}
+
+\section{Otros clientes y otros LLM}
+El servidor habla MCP estándar, así que no depende de Claude. Lo que cambia entre clientes es el transporte que
+admiten:
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\textbf{Cliente} & \textbf{Cómo se conecta} \\
+\midrule
+Claude Code, Claude Desktop & stdio (secciones anteriores) o \code{.mcpb} \\
+IDE con MCP (Antigravity, Cursor, VS Code, Windsurf) & stdio: el mismo bloque \code{mcpServers} con \code{command}, \code{args} y \code{env} en el fichero de configuración MCP del IDE \\
+CLI de agentes (Gemini CLI, Codex CLI\ldots) & stdio, con su propio fichero de configuración \\
+ChatGPT, claude.ai (web) & solo conectores remotos: URL HTTPS pública y OAuth; requiere desplegar el modo HTTP con TLS y un servidor de autorización (pendiente) \\
+\bottomrule
+\end{tabularx}
+El \code{.mcpb} es un formato de Claude Desktop; los demás clientes usan la orden de stdio o la URL HTTP.
+
+
+Cualquier cliente MCP vale: el inspector oficial (\texttt{npx @modelcontextprotocol/inspector}), Cursor, VS Code o el
+SDK de Anthropic. Usa la misma orden de stdio o la URL HTTP con su cabecera.
+
+Sin LLM, desde la terminal o un script:
+\begin{codeblock}
+bin/mcp-dsagent tool list
+bin/mcp-dsagent tool call query_data_service '{"dataset_id":"urn:dataset:…","max_rows":5}'
+bin/mcp-dsagent tool call connector_status --endpoint http://127.0.0.1:8090/mcp --token "$TOKEN"
+\end{codeblock}
+
+\section{Cómo pedirle cosas a Claude}
+No hace falta nombrar herramientas; basta con describir lo que quieres:
+\begin{itemize}
+  \item «¿Qué proveedores hay y qué datasets ofrecen sobre tráfico?» → \code{list_providers},
+        \code{list_datasets}.
+  \item «¿Qué condiciones tiene el dataset de meteorología?» → \code{get_dataset_metadata} (ofertas, políticas y
+        si ya tienes contrato).
+  \item «Dame las 20 primeras mediciones de la región EU» → \code{query_data_service} con
+        \texttt{params: \{\textquotedbl{}region\textquotedbl{}:\textquotedbl{}EU\textquotedbl{}\}} y \texttt{max\_rows: 20}: negocia, transfiere y lee en una llamada.
+  \item «Cierra las transferencias abiertas» → \code{stop_transfer}.
+\end{itemize}
+Si la respuesta es \code{pending}, Claude sabe que debe volver a llamar más tarde; si es
+\code{choose_distribution}, te preguntará cuál de las distribuciones listadas usar.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Configuración}
+
+\section{Fuentes y precedencia}
+De menor a mayor prioridad:
+\begin{enumerate}
+  \item valores por defecto del binario;
+  \item el fichero YAML: el que indica \code{-c}, o el primer \code{config.yaml} que encuentre en \code{.},
+        \code{~/.config/mcp-dsagent/} o \code{/etc/mcp-dsagent/};
+  \item variables de entorno \code{MCPDS_<RUTA>}, con los puntos cambiados por guiones bajos:
+        \code{connector.auth.token} → \code{MCPDS_CONNECTOR_AUTH_TOKEN};
+  \item opciones de línea de órdenes de \code{serve}: \code{--transport}, \code{--base-url}.
+\end{enumerate}
+Las listas se dan por entorno separadas por comas (\texttt{MCPDS\_SERVER\_HTTP\_AUTH\_TOKENS="a,b"}); los pares
+(\code{connector.peers}), como JSON o en forma corta \texttt{alias=url,alias2=url2}.
+
+\textbf{Varios proveedores.} \code{list_providers} une los de \code{connector.peers} con todos los participantes
+con los que el ds-agent ya hizo \textit{onboarding} (salvo autoridades como Heimdall). Configurarlos solo sirve
+para darles un alias, una descripción o una URL; un proveedor \textit{onboarded} se puede usar por su DID sin
+configurarlo.
+
+\begin{codeblock}
+bin/mcp-dsagent config print -c config.yaml     # configuración efectiva, con secretos enmascarados
+\end{codeblock}
+La configuración se valida al arrancar: un valor inválido (transporte desconocido, herramienta inexistente en
+\code{tools.enabled}, \texttt{auth.mode: none} sin \code{insecure}, duraciones negativas\ldots) detiene el
+arranque con un mensaje que nombra la clave.
+
+\section{Secretos}
+Cada secreto admite su variante \code{*_file} (\code{token_file}, \code{client_secret_file},
+\code{password_file}): se lee el fichero y se recortan los espacios. Es la forma recomendada con Docker o
+Kubernetes. Los secretos nunca se imprimen: \texttt{config print}, \code{/admin/info} y los logs los muestran como
+\code{***}.
+
+\section{Referencia de claves}
+
+\subsection*{\code{server}: cómo se expone el MCP}
+\begin{longtable}{p{4.6cm}p{2.6cm}p{7.6cm}}
+\toprule \textbf{Clave} & \textbf{Defecto} & \textbf{Descripción} \\ \midrule \endhead
+\code{transport} & \code{stdio} & \code{stdio} o \code{http}. En stdio la sesión dura lo que el proceso; en HTTP se hace \textit{ping} cada 30 s a los clientes \\
+\code{name} & \code{mcp-dsagent} & nombre anunciado al cliente \\
+\code{shutdown_timeout} & \code{10s} & espera de cierre ordenado \\
+\code{http.addr} & \code{127.0.0.1:8090} & dirección del MCP HTTP \\
+\code{http.path} & \code{/mcp} & ruta del endpoint \\
+\code{http.allowed_origins} & \code{[]} & orígenes CORS permitidos (vacío: ninguno) \\
+\code{http.max_body_bytes} & \code{1048576} & tamaño máximo de petición \\
+\code{http.auth.mode} & \code{bearer} & \code{bearer}, \code{jwt} o \code{none} \\
+\code{http.auth.tokens} & \code{[]} & tokens aceptados en modo \code{bearer} \\
+\code{http.auth.jwks_url}, \code{issuer}, \code{audience} & & validación en modo \code{jwt} \\
+\code{http.insecure} & \code{false} & permite \texttt{auth.mode: none} (solo local) \\
+\bottomrule
+\end{longtable}
+
+\subsection*{\code{connector}: el ds-agent consumidor}
+\begin{longtable}{p{4.6cm}p{2.6cm}p{7.6cm}}
+\toprule \textbf{Clave} & \textbf{Defecto} & \textbf{Descripción} \\ \midrule \endhead
+\code{base_url} & \code{http://127.0.0.1:1100} & URL del ds-agent consumidor \\
+\code{api_version} & \code{v1} & prefijo \code{/api/v1} \\
+\code{auth.mode} & \code{none} & \code{none} (ds-agent con \code{oauth.provider=static}), \code{static} u \code{oidc} \\
+\code{auth.header}, \code{auth.scheme} & \code{Authorization}, \code{Bearer} & cabecera y prefijo del token \\
+\code{auth.token} / \code{token_file} & & token en modo \code{static} \\
+\code{auth.oidc.token_url} & Keycloak local & endpoint de tokens \\
+\code{auth.oidc.grant} & \code{client_credentials} & o \code{password} \\
+\code{auth.oidc.client_id}, \code{client_secret}, \code{username}, \code{password}, \code{scopes} & & credenciales OIDC (todas con variante \code{_file}) \\
+\code{auth.oidc.refresh_skew} & \code{30s} & renueva el token antes de caducar \\
+\code{tls.ca_file}, \code{tls.insecure_skip_verify} & & TLS hacia el ds-agent \\
+\code{timeouts.connect} / \code{request} / \code{dataplane} & \code{3s} / \code{15s} / \code{60s} & tiempos máximos \\
+\code{retries.max_attempts}, \code{initial_backoff} & \code{3}, \code{200ms} & reintentos en 503 y errores de red \\
+\code{breaker.failures} / \code{window} / \code{open_for} & \code{5} / \code{30s} / \code{20s} & circuit breaker por host \\
+\code{dataplane_allowed_hosts} & \code{[]} & hosts extra permitidos para el proxy del dataplane (anti-SSRF) \\
+\code{peers} & \code{provider-a} & proveedores: \code{alias}, \code{did} (vacío: se lee de \code{/.well-known/did.json}), \code{url}, \code{dsp_address}, \code{description} \\
+\code{probe.interval} / \code{interval_when_down} & \code{15s} / \code{5s} & sonda de salud \\
+\code{probe.failures_to_down} & \code{3} & sondas fallidas hasta \code{DOWN} \\
+\code{probe.degraded_latency} & \code{2s} & latencia a partir de la cual es \code{DEGRADED} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{\code{catalog}, \code{negotiation}, \code{transfer}, \code{orchestration}}
+\begin{longtable}{p{4.6cm}p{2.6cm}p{7.6cm}}
+\toprule \textbf{Clave} & \textbf{Defecto} & \textbf{Descripción} \\ \midrule \endhead
+\code{catalog.cache_ttl} & \code{60s} & caché de catálogos de pares \\
+\code{catalog.max_limit} & \code{50} & máximo de datasets por página \\
+\code{catalog.include_raw_offers} & \code{false} & incluye la oferta ODRL completa en los metadatos \\
+\code{negotiation.auto_verify} & \code{true} & verifica el acuerdo como consumidor (DSP 8.3) \\
+\code{negotiation.initiator} & \code{mcp} & valor de \code{eunomia:agent} en los procesos (\code{mcp} o \code{human}) \\
+\code{negotiation.max_wait} & \code{120s} & espera máxima por el acuerdo \\
+\code{negotiation.poll_initial} / \code{poll_max} & \code{250ms} / \code{2s} & sondeo con \emph{backoff} \\
+\code{transfer.format} & \code{http+pull} & formato solicitado \\
+\code{transfer.max_wait} & \code{60s} & espera máxima hasta \code{STARTED} \\
+\code{orchestration.auto_contract} & \code{true} & \code{query_data_service} negocia y transfiere si hace falta \\
+\code{orchestration.max_wait} & \code{90s} & espera total de una consulta compuesta \\
+\bottomrule
+\end{longtable}
+
+\subsection*{\code{tools}}
+\begin{longtable}{p{4.6cm}p{2.6cm}p{7.6cm}}
+\toprule \textbf{Clave} & \textbf{Defecto} & \textbf{Descripción} \\ \midrule \endhead
+\code{schema_version} & \code{1.4.0} & versión de los esquemas, anunciada al cliente \\
+\code{max_result_bytes} & \code{65536} & tamaño máximo de un resultado; lo demás se trunca y se marca \\
+\code{default_timeout} & \code{150s} & tiempo máximo de una herramienta \\
+\code{rate_limit.global_rps}, \code{burst} & \code{10}, \code{20} & límite global de llamadas \\
+\code{enabled.<herramienta>} & \code{true} & desactiva herramientas: desaparecen de \code{tools/list} \\
+\code{apps} & \code{true} & sirve la vista de datos MCP Apps (capítulo~\ref{ch:apps}) \\
+\code{visualizations} & vacío & pistas de visualización locales por dataset; ganan a las del proveedor \\
+\bottomrule
+\end{longtable}
+
+\subsection*{\code{store}, \code{admin}, \code{telemetry}, \code{startup}}
+\begin{longtable}{p{4.6cm}p{2.6cm}p{7.6cm}}
+\toprule \textbf{Clave} & \textbf{Defecto} & \textbf{Descripción} \\ \midrule \endhead
+\code{store.driver} & \code{sqlite} & \code{sqlite} o \code{postgres} \\
+\code{store.dsn} & \code{file:mcp-dsagent.db?…} & ruta SQLite (relativa al \code{config.yaml}) o DSN de Postgres \\
+\code{store.record_args} & \code{redacted} & \code{full}, \code{redacted} (secretos fuera) o \code{hash_only} \\
+\code{store.probe_sample} & \code{5m} & cada cuánto se guarda una sonda aunque no cambie el estado \\
+\code{store.retention.invocations_days} / \code{state_days} & \code{30} / \code{90} & purga automática \\
+\code{admin.enabled}, \code{addr} & \code{true}, \code{127.0.0.1:9464} & listener de administración \\
+\code{admin.token} & vacío & token de la API admin y de la consola (vacío: sin protección) \\
+\code{admin.public_probes} & \code{true} & \code{/healthz}, \code{/readyz} y \code{/metrics} sin token \\
+\code{telemetry.log.level} / \code{format} & \code{info} / \code{json} & logs estructurados \\
+\code{telemetry.log.output} & \code{stderr} & \code{stderr} o un fichero; \textbf{nunca} \code{stdout} con stdio \\
+\code{telemetry.traces.enabled}, \code{sample_ratio} & \code{false}, \code{1.0} & trazas OTLP (también las activa \code{OTEL_EXPORTER_OTLP_ENDPOINT}) \\
+\code{telemetry.metrics.prometheus} / \code{otlp} & \code{true} / \code{false} & exportadores de métricas \\
+\code{startup.require_connector} & \code{false} & no arranca si el ds-agent no responde \\
+\bottomrule
+\end{longtable}
+
+El apéndice~\ref{app:config} reproduce \code{deploy/config.example.yaml} completo.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Herramientas}
+
+\begin{longtable}{p{3.9cm}p{5.3cm}p{5.6cm}}
+\toprule \textbf{Herramienta} & \textbf{Argumentos} (* obligatorio) & \textbf{Qué hace} \\ \midrule \endhead
+\code{connector_status} & \code{refresh} & estado de la conexión con el ds-agent \\
+\code{list_providers} & \code{query} & proveedores conocidos (alias, DID, descripción) \\
+\code{list_datasets} & \code{provider}, \code{query}, \code{keyword}, \code{limit}, \code{offset}, \code{source}, \code{no_cache} & catálogo de un proveedor; \code{readable_distributions} dice cuántas se pueden leer \\
+\code{get_dataset_metadata} & \code{dataset_id}*, \code{provider}, \code{source} & ofertas, distribuciones y \code{contract_status} \\
+\code{negotiate_access} & \code{dataset_id}*, \code{provider}, \code{offer_id}, \code{wait_seconds} & negocia un contrato y espera al acuerdo \\
+\code{get_negotiation} & \code{negotiation_id}* & estado e historial cronológico \\
+\code{list_agreements} & \code{provider}, \code{dataset_id}, \code{limit}, \code{cursor} & acuerdos vigentes \\
+\code{start_transfer} & \code{agreement_id}*, \code{provider}, \code{wait_seconds} & abre una transferencia \code{http+pull} \\
+\code{get_transfer} & \code{transfer_id}* & estado de una transferencia \\
+\code{query_data_service} & \code{dataset_id} o \code{transfer_id}, \code{distribution_id}, \code{path}, \code{params}, \code{max_rows}, \code{provider}, \code{wait_seconds} & lee datos; con \code{dataset_id} encadena contrato y transferencia \\
+\code{stop_transfer} & \code{transfer_id}*, \code{mode}, \code{reason} & completa o termina una transferencia (idempotente) \\
+\bottomrule
+\end{longtable}
+
+\section{\texorpdfstring{\texttt{query\_data\_service}}{query_data_service} en detalle}
+Su campo \code{status} indica qué ha pasado:
+\begin{itemize}
+  \item \code{ok}: datos en \code{data} (JSON) o \code{text}, con \code{row_count}, \code{content_type} y
+        \code{http_status}.
+  \item \code{pending}: el proveedor aún no ha aprobado, o la transferencia no ha arrancado. \code{reason} dice qué
+        falta; repite la llamada (mejor con el \code{transfer_id} o los ids que devuelve).
+  \item \code{choose_distribution}: el dataset tiene varias distribuciones \code{http+pull}; repite con
+        \code{distribution_id}.
+  \item \code{data_service_error}: contrato y transferencia bien, pero el servicio del proveedor respondió con
+        un código distinto de 2xx. Revisa \code{path} y \code{params}.
+\end{itemize}
+\code{steps} enumera lo que hizo (distribución elegida, negociación, acuerdo, transferencia, petición). Si falla a
+mitad, \code{error.details} conserva los ids ya obtenidos para continuar sin repetir la negociación.
+
+\section{Errores}
+Todos los errores tienen la forma \texttt{\{"error": \{code, message, retryable, hint?, details?\}\}}:
+\begin{longtable}{p{4.4cm}p{10.4cm}}
+\toprule \textbf{Código} & \textbf{Significado y qué hacer} \\ \midrule \endhead
+\code{invalid_argument} & argumentos fuera del esquema, \code{path} peligroso o combinación inválida \\
+\code{tool_disabled} & la herramienta está desactivada en \code{tools.enabled} \\
+\code{rate_limited} & límite superado; reintentable \\
+\code{connector_unavailable} & el ds-agent está \code{DOWN}; reintentable cuando vuelva \\
+\code{connector_unauthorized} & credenciales del conector rechazadas; revisa \code{connector.auth} \\
+\code{provider_unknown} & alias o DID que no está en \code{connector.peers} \\
+\code{provider_not_onboarded} & el consumidor no tiene token GNAP con ese proveedor: haz el \textit{onboarding} \\
+\code{not_found} & dataset, acuerdo o transferencia inexistente, o el proveedor no puede servirlo \\
+\code{policy_rejected} & el proveedor terminó la negociación \\
+\code{needs_decision} & el proveedor hizo una contraoferta (no se aceptan automáticamente) \\
+\code{transfer_not_ready} & la transferencia aún no tiene endpoint de pull \\
+\code{transfer_suspended} & la transferencia está suspendida o cerrada; la pista dice cómo obtener otra \\
+\code{upstream_error} & error inesperado del ds-agent; \code{retryable} si fue 502–504 \\
+\code{timeout} & se agotó \code{wait_seconds} o \code{default_timeout} \\
+\bottomrule
+\end{longtable}
+
+\section{Recursos MCP}
+Además de herramientas, el servidor publica dos recursos: \code{dsagent://status} (estado del conector, con
+notificaciones al cambiar) y \code{dsagent://invocations/recent} (últimas invocaciones). Con \code{tools.apps}
+activo publica también la vista \code{ui://mcp-dsagent/data-view} del capítulo siguiente.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Ver los datos: tabla y gráfico}\label{ch:apps}
+
+\section{La vista de datos (MCP Apps)}
+\code{query_data_service} lleva enlazada una vista interactiva según la extensión MCP Apps (especificación
+2026-01-26): el servidor la anuncia en el \code{_meta.ui.resourceUri} de la herramienta y la sirve como recurso
+\code{ui://mcp-dsagent/data-view} de tipo \texttt{text/html;profile=mcp-app}. Los clientes que la soportan
+(Claude Desktop y web, ChatGPT, VS Code, Goose) la pintan dentro de la conversación en un \emph{iframe} aislado;
+los demás (Claude Code, Antigravity, Cursor) reciben el JSON de siempre. Ofrece:
+
+\begin{itemize}
+  \item \textbf{Gráfico}: líneas, barras o dispersión, según la pista de visualización o, si no la hay, inferido
+        de las columnas (fecha y números: líneas; categoría y números: barras sumadas; dos numéricas:
+        dispersión). Las columnas tipo identificador no se dibujan. La leyenda muestra u oculta series; las que
+        quedarían planas junto a otra mucho mayor empiezan ocultas.
+  \item \textbf{Tabla}: orden por columna, filtro de texto y paginación de 25 filas.
+  \item \textbf{Proceso}: negociación, acuerdo, transferencia y pasos que dio la llamada.
+  \item \textbf{Acciones}, que llaman de nuevo al servidor a través del cliente y quedan auditadas como cualquier
+        otra: cargar todas las filas (hasta 1000), cerrar la transferencia, elegir distribución cuando hay varias
+        y reintentar un error \code{retryable}. Tras cargar filas o cerrar la transferencia, la vista se lo
+        cuenta al modelo con \code{ui/update-model-context}.
+\end{itemize}
+
+La vista es un único HTML sin dependencias: no carga nada de fuera ni abre conexiones, así que funciona con la
+política de seguridad por defecto de MCP Apps. Los datos del proveedor se escriben siempre como texto, nunca
+como HTML. Sigue el tema claro u oscuro y el idioma del cliente (español o inglés). Para quitarla:
+\code{tools.apps: false} (o \texttt{MCPDS\_TOOLS\_APPS=false}).
+
+En Claude basta con pedir los datos («muéstrame los datos de Weather Data 2024»). Si el cliente no pinta la
+vista, Claude puede seguir dibujándolos él mismo con la misma pista, que va también en la respuesta.
+
+\section{Pistas de visualización}
+Una pista dice cómo se ven mejor los datos de un dataset. Se resuelve en este orden:
+\begin{enumerate}
+  \item \textbf{Configuración local}, \code{tools.visualizations}, por \code{dataset_id};
+  \item \textbf{la distribución} que se lee, en el catálogo del proveedor;
+  \item \textbf{el dataset}, en el catálogo del proveedor;
+  \item ninguna: la vista elige a partir de las columnas.
+\end{enumerate}
+La pista llega en \code{visualization} de \code{get_dataset_metadata} y de \code{query_data_service}, con
+\code{source} \code{provider} o \code{config}. Campos (todos opcionales):
+
+\begin{longtable}{p{2.4cm}p{12.4cm}}
+\toprule \textbf{Campo} & \textbf{Significado} \\ \midrule \endhead
+\code{chart} & \code{table}, \code{bar}, \code{line} o \code{scatter}; \code{table} no dibuja gráfico \\
+\code{x} & columna del eje x o de las categorías \\
+\code{y} & columna o lista de columnas numéricas (hasta 10) \\
+\code{title} & título de la vista \\
+\code{unit} & unidad de los valores \\
+\code{columns} & columnas de la tabla, en orden \\
+\code{labels} & nombres para mostrar, por columna \\
+\code{rows} & clave que contiene las filas cuando la respuesta es un objeto \\
+\bottomrule
+\end{longtable}
+
+\textbf{Desde el proveedor.} El proveedor añade la propiedad
+\texttt{https://w3id.org/eunomia/v1/visualization} (o \texttt{eunomia:visualization}) a la descripción del
+dataset o de la distribución en su catálogo. El catálogo del ds-agent conserva las propiedades que no gestiona,
+así que basta con incluirla al crear o reemplazar el recurso. Vale como objeto JSON, como literal JSON-LD
+\texttt{\{\textquotedbl{}@type\textquotedbl{}:\textquotedbl{}@json\textquotedbl{},\textquotedbl{}@value\textquotedbl{}:\{\ldots\}\}} o como cadena con el JSON:
+\begin{verbatim}
+"eunomia:visualization": {
+  "@type": "@json",
+  "@value": {"chart": "line", "x": "date", "y": ["temperature", "rain"],
+             "unit": "°C", "labels": {"temperature": "Temperatura"}}
+}
+\end{verbatim}
+El texto del proveedor se trata como no fiable: se limpian caracteres de control, se acortan los campos y se
+descartan los gráficos desconocidos.
+
+\textbf{Desde la configuración.} Sirve hoy, sin tocar el catálogo, y gana a lo que diga el proveedor:
+\begin{verbatim}
+tools:
+  visualizations:
+    - dataset_id: urn:dataset:48a4ce0e-c401-44d0-b603-2839036a4773
+      chart: line
+      x: date
+      y: [temperature, rain]
+      unit: "°C"
+\end{verbatim}
+Por entorno, como JSON: \texttt{MCPDS\_TOOLS\_VISUALIZATIONS='[\{\textquotedbl{}dataset\_id\textquotedbl{}:\textquotedbl{}urn:dataset:…\textquotedbl{},\textquotedbl{}chart\textquotedbl{}:\textquotedbl{}bar\textquotedbl{},\textquotedbl{}x\textquotedbl{}:\textquotedbl{}region\textquotedbl{},\textquotedbl{}y\textquotedbl{}:[\textquotedbl{}vehicles\textquotedbl{}]\}]'}.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Consola web}
+
+Con un binario compilado con \texttt{task build:gui}, la consola está en \code{http://127.0.0.1:9464/ui/}
+(\code{/} redirige a ella). Si \code{admin.token} está definido, la pide al entrar y la guarda solo en esa
+pestaña del navegador.
+
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\textbf{Página} & \textbf{Para qué sirve} \\
+\midrule
+Overview & estado del conector, invocaciones y errores de 24 h, operaciones abiertas, p50/p95 por herramienta \\
+Invocations & auditoría filtrable por estado y ventana; el detalle muestra los argumentos guardados, las llamadas
+al ds-agent una a una y un botón \emph{Run again} \\
+Operations & negociaciones y transferencias iniciadas por el MCP, con su estado y acuerdo \\
+Tools & catálogo de herramientas; cada una tiene un \emph{playground} para llamarla con JSON (⌘/Ctrl+Enter) \\
+Connection & estado, circuit breakers, transiciones y botón \emph{Probe now} \\
+Server & versión, transporte y configuración efectiva enmascarada \\
+\bottomrule
+\end{tabularx}
+
+Las llamadas del playground pasan por la misma validación, límite y auditoría que las de un cliente MCP, y
+aparecen como cliente \code{mcp-dsagent-console}. Ojo: \code{query_data_service} desde el playground también
+negocia contratos y abre transferencias de verdad.
+
+Para desarrollar la consola: \texttt{task gui:dev} (Vite en \code{http://localhost:5373}, con proxy de
+\code{/admin} al servidor en \code{:9464}).
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Línea de órdenes}
+
+\begin{longtable}{p{5.6cm}p{9.2cm}}
+\toprule \textbf{Orden} & \textbf{Uso} \\ \midrule \endhead
+\texttt{serve [--transport] [--base-url]} & arranca el servidor MCP \\
+\texttt{config print} & configuración efectiva en JSON, secretos enmascarados \\
+\code{migrate} & aplica las migraciones del almacén (\code{serve} también lo hace al arrancar) \\
+\texttt{tool list} & lista las herramientas \\
+\texttt{tool call NOMBRE ['JSON']} & llama una herramienta; por defecto lanza un servidor stdio propio, o usa \code{--endpoint} y \code{--token} \\
+\code{eval} & evaluación de 8 pasos (\code{--provider}, \code{--dataset}, \code{--query}, \code{--path}, \code{--param}, \code{--wait}, \code{--provider-autopilot}, \code{--endpoint}, \code{--token}); el informe JSON sale por \code{stdout} \\
+\texttt{eval autopilot --provider-url} & aprueba negociaciones en un proveedor de desarrollo \\
+\code{version} & versión \\
+\bottomrule
+\end{longtable}
+Todas aceptan \texttt{-c config.yaml}.
+
+\section{Tareas del proyecto}
+\begin{tabularx}{\linewidth}{lL}
+\toprule
+\texttt{task check} & formato, \code{vet} y tests con \code{-race} \\
+\texttt{task conformance} & tests de conformidad (uno por requisito) contra el ds-agent falso \\
+\texttt{task trace} & regenera \code{TRACEABILITY.md} (requisito → test) \\
+\texttt{task cover:core} & cobertura del núcleo; falla por debajo del 80 \% \\
+\texttt{task golden:update} & regenera los esquemas \emph{golden} tras cambiar una herramienta \\
+\texttt{task vuln} & \code{govulncheck} \\
+\texttt{task run:http} & servidor HTTP con \code{config.yaml} \\
+\bottomrule
+\end{tabularx}
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Operación y observabilidad}
+
+\section{Endpoints de administración (\texttt{:9464})}
+\begin{longtable}{p{6.2cm}p{8.6cm}}
+\toprule \textbf{Ruta} & \textbf{Descripción} \\ \midrule \endhead
+\texttt{GET /healthz} & proceso vivo \\
+\texttt{GET /readyz} & almacén accesible y conector no \code{DOWN} \\
+\texttt{GET /metrics} & métricas Prometheus \\
+\texttt{GET /admin/status} & estado del conector y últimas transiciones \\
+\texttt{POST /admin/probe} & fuerza una sonda \\
+\texttt{GET /admin/invocations?tool=\&status=\&since=\&limit=} & auditoría (\code{since}: RFC 3339 o duración, p.ej. \code{24h}) \\
+\texttt{GET /admin/invocations/\{id\}} & invocación con sus llamadas al ds-agent \\
+\texttt{GET /admin/operations?kind=\&state=} & negociaciones y transferencias \\
+\texttt{GET /admin/tools}, \texttt{POST /admin/tools/\{name\}/call} & herramientas y llamada desde la consola \\
+\texttt{GET /admin/info} & versión y configuración enmascarada \\
+\bottomrule
+\end{longtable}
+Todo lo que empieza por \code{/admin} exige \texttt{Authorization: Bearer <admin.token>} si está definido.
+
+\section{Logs}
+JSON en \code{stderr} (o en \code{telemetry.log.output}), con \code{invocation_id}, \code{tool}, \code{trace_id}
+y duración. Nunca incluyen tokens ni secretos. En stdio no se escribe nada en \code{stdout} salvo JSON-RPC.
+
+\section{Métricas}
+\begin{longtable}{p{6.8cm}p{8cm}}
+\toprule \textbf{Métrica} & \textbf{Qué mide} \\ \midrule \endhead
+\code{mcpds_tool_invocations_total} & llamadas por herramienta y resultado \\
+\code{mcpds_tool_duration_seconds} & duración por herramienta \\
+\code{mcpds_tool_result_bytes}, \code{mcpds_tool_truncated_total} & tamaño de resultados y truncados \\
+\code{mcpds_upstream_requests_total}, \code{mcpds_upstream_duration_seconds} & llamadas al ds-agent por ruta y código \\
+\code{mcpds_connector_state}, \code{mcpds_connector_transitions_total} & estado del conector y cambios \\
+\code{mcpds_connector_probe_latency_seconds} & latencia de la sonda \\
+\code{mcpds_negotiation_wait_seconds} & tiempo hasta el acuerdo \\
+\code{mcpds_token_expiry_seconds} & caducidad del token OIDC \\
+\code{mcpds_rate_limited_total}, \code{mcpds_store_write_errors_total}, \code{mcpds_mcp_sessions_active} & límites, escrituras fallidas y sesiones \\
+\bottomrule
+\end{longtable}
+
+\section{Trazas}
+Con \code{OTEL_EXPORTER_OTLP_ENDPOINT} definido (o \texttt{telemetry.traces.enabled: true}) se exporta un \emph{span}
+por herramienta y por llamada al ds-agent, y se propaga \code{traceparent}: la traza continúa dentro del
+ds-agent si este también exporta.
+
+\section{Base de datos}
+SQLite por defecto (\code{var/mcp-dsagent.db} en el \code{config.yaml} de ejemplo), o Postgres con
+\texttt{store.driver: postgres}. Tablas principales: \code{invocations}, \code{upstream_calls},
+\code{operations}, \code{connector_probes} y \code{connector_state_transitions}. Cada hora se purga lo que supera
+\code{store.retention}. Para hacer copia de seguridad de SQLite en caliente:
+\texttt{sqlite3 var/mcp-dsagent.db ".backup copia.db"}.
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Seguridad}
+\begin{itemize}
+  \item \textbf{Token de pull}: se pide al ds-agent, se guarda en memoria mientras dura la transferencia y solo
+        se usa para llamar al proxy del dataplane. No se devuelve, no se registra, no se persiste.
+  \item \textbf{Anti-SSRF}: el servidor solo llama al proxy si su host es el del \code{base_url} o está en
+        \code{dataplane_allowed_hosts}; \code{path} se valida también descodificado (sin \code{..}, \code{//} ni
+        esquema), y \code{params} tiene claves y longitudes limitadas.
+  \item \textbf{Superficie cerrada}: el LLM solo dispone de las herramientas habilitadas. Ninguna escribe en el
+        catálogo ni actúa como proveedor.
+  \item \textbf{Autenticación}: stdio hereda la confianza del proceso que lo lanza; HTTP exige token o JWT; la
+        API admin y la consola, \code{admin.token}.
+  \item \textbf{Auditoría}: \texttt{store.record\_args: redacted} elimina valores con nombre de secreto antes de
+        guardar; \code{hash_only} guarda solo un hash de los argumentos.
+  \item \textbf{Exposición}: los listeners escuchan en \code{127.0.0.1} por defecto. Para exponerlos, pon TLS
+        delante y define siempre \code{admin.token} y \code{server.http.auth}.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------------------
+\chapter{Resolución de problemas}
+\begin{longtable}{p{4.6cm}p{4.6cm}p{5.6cm}}
+\toprule \textbf{Síntoma} & \textbf{Causa probable} & \textbf{Solución} \\ \midrule \endhead
+Claude no ve el servidor & ruta relativa al binario o a \code{config.yaml}; algo escribe en \code{stdout} & rutas absolutas; \code{telemetry.log.output} distinto de \code{stdout} \\
+\texttt{connector\_status: DOWN} & el ds-agent no responde en \code{base_url} & arráncalo; mira \code{/admin/status} \\
+\code{UNAUTHORIZED} & token del conector inválido o caducado & revisa \code{connector.auth}; con OIDC, el \code{token_url} \\
+\code{provider_not_onboarded} & sin conexión GNAP con el proveedor & \texttt{task onboard:dev} \\
+\texttt{status: pending} sin fin & el proveedor no aprueba & apruébalo en su consola o usa el autopilot en desarrollo \\
+\code{not_found} al transferir & la distribución elegida no tiene conector en el proveedor & otra \code{distribution_id}; revisa el catálogo del proveedor \\
+\code{data_service_error} & el servicio del proveedor rechazó la petición & revisa \code{path} y \code{params} \\
+\code{serve} en una terminal «se queda esperando» & stdio espera a un cliente MCP que hable JSON-RPC, no a una persona & usa \code{tool list} / \code{tool call}, o \code{--transport http} \\
+«address already in use» en el log & otro proceso ya usa \code{:9464} & \code{MCPDS_ADMIN_ENABLED=false} en los clientes stdio \\
+La consola pide token sin parar & \code{admin.token} distinto del introducido & usa el del servidor en marcha \\
+Respuestas truncadas & más de \code{max_result_bytes} & \code{max_rows}, filtros en \code{params} o sube el límite \\
+\bottomrule
+\end{longtable}
+
+% ---------------------------------------------------------------------------------------------------------------
+\appendix
+\chapter{Fichero de configuración de ejemplo}\label{app:config}
+\VerbatimInput[breaklines,fontsize=\scriptsize,frame=single,rulecolor=\color{black!20}]{../../deploy/config.example.yaml}
+
+\end{document}

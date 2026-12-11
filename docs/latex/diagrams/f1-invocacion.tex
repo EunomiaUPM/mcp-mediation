@@ -1,0 +1,22 @@
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}
+\participant{C}{0}{Cliente MCP}\participant{M}{3.4}{Adaptador MCP}\participant{G}{7}{Pipeline}
+\participant{U}{10.6}{Caso de uso}\participant{A}{13.6}{ds-agent}\participant{S}{16.4}{Store}
+\foreach \p in {C,M,G,U,A,S}{\lifeline{\p}{14}}
+\mess{C}{M}{1}{tools/call \{name, arguments\}}
+\mess{M}{G}{2}{span + invocation\_id}
+\act{G}{3}{allowlist $\rightarrow$ rate limit $\rightarrow$ validar args}
+\act{G}{4}{guard de conexión (DOWN/UNAUTHORIZED $\Rightarrow$ fallo rápido)}
+\mess{G}{S}{5}{insert invocation (status=running, args saneados)}
+\mess{G}{U}{6}{ejecutar}
+\mess{U}{A}{7}{1..n llamadas HTTP}
+\reply{A}{U}{8}{respuestas}
+\reply{U}{G}{9}{resultado | error tipado}
+\act{G}{10}{mapear error, truncar a max\_result\_bytes}
+\mess{G}{S}{11}{update invocation + upstream\_calls}
+\act{G}{12}{métricas y log}
+\reply{G}{M}{13}{CallToolResult}
+\reply{M}{C}{14}{respuesta JSON-RPC}
+\end{tikzpicture}}
+\caption{F1 · Ciclo genérico de una invocación.}
+\end{figure}

@@ -1,0 +1,28 @@
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize,node distance=0.55cm and 0.6cm,
+  box/.style={draw=seqblue,fill=seqfill,rounded corners=2pt,align=center,inner sep=4pt,text width=3.1cm},
+  dec/.style={draw=fragc,fill=fragc!10,diamond,aspect=2.4,align=center,inner sep=1pt,text width=2.6cm},
+  err/.style={draw=red!60!black,fill=red!6,rounded corners=2pt,align=center,inner sep=4pt,text width=3.1cm},
+  ok/.style={draw=green!40!black,fill=green!6,rounded corners=2pt,align=center,inner sep=4pt,text width=3.1cm},
+  ar/.style={-{Latex[length=2mm]},thin}]
+\node[box] (q) {query\_data\_service\\provider + dataset\_id};
+\node[dec,below=of q] (t) {¿transferencia STARTED en Store?};
+\node[ok,right=1.4cm of t] (r) {leer vía dataplane (F4)};
+\node[dec,below=of t] (ag) {¿acuerdo vigente (Store o list\_agreements)?};
+\node[box,right=1.4cm of ag] (st) {start\_transfer (F4)};
+\node[dec,below=of ag] (ac) {¿auto\_contract?};
+\node[err,left=1.2cm of ac] (e1) {error needs\_contract + ofertas del dataset};
+\node[box,below=of ac] (md) {get\_dataset\_metadata};
+\node[dec,below=of md] (o) {¿una sola oferta?};
+\node[err,left=1.2cm of o] (e2) {error needs\_decision + lista de ofertas};
+\node[box,below=of o] (n) {negotiate\_access (F3)};
+\node[dec,below=of n] (ns) {¿agreed?};
+\node[err,left=1.2cm of ns] (e3) {devolver pending / needs\_decision};
+\draw[ar] (q)--(t); \draw[ar] (t)--node[above]{sí}(r); \draw[ar] (t)--node[right]{no}(ag);
+\draw[ar] (ag)--node[above]{sí}(st); \draw[ar] (st)--(r); \draw[ar] (ag)--node[right]{no}(ac);
+\draw[ar] (ac)--node[above]{no}(e1); \draw[ar] (ac)--node[right]{sí}(md); \draw[ar] (md)--(o);
+\draw[ar] (o)--node[above]{no}(e2); \draw[ar] (o)--node[right]{sí}(n); \draw[ar] (n)--(ns);
+\draw[ar] (ns)--node[above]{no}(e3); \draw[ar] (ns.east)-|node[pos=0.25,above]{sí}(st.south);
+\end{tikzpicture}
+\caption{F5 · Petición compuesta: \texttt{query\_data\_service} con \texttt{dataset\_id} y \texttt{auto\_contract}.}
+\end{figure}

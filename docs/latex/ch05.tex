@@ -1,0 +1,297 @@
+\chapter{Validación frente al
+paper}\label{validaciuxf3n-frente-al-paper}
+
+\section{Correspondencia con el
+paper}\label{correspondencia-con-el-paper}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3997}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2109}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3894}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Prototipo TS
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Este diseño
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+§IV.A Mediation server con conjunto fijo de herramientas & 3
+herramientas & 11, lista cerrada con allowlist \\
+§IV.B Interacción list → tools → invoke → HTTP → DCAT →
+result & sí & F1/F2 (capítulo 3) \\
+§V.B \code{list_datasets} con query/limit/offset & solo
+\code{catalog_id} & \code{query}, \code{keyword},
+\code{limit}, \code{offset}, \code{next_offset} \\
+Tabla Ib: \code{/catalogs/{id}/datasets},
+\code{/datasets/{id}}, \code{/datasets/{id}/distributions} &
+rutas Rainbow antiguas & \code{source=local} con rutas
+\code{catalog-agent} actuales; \code{source=peer} vía RPC
+DSP \\
+\code{query_data_service} → \code{GET {endpointURL}?params}
+& sí & \code{source=dataplane} (contrato real) y
+\code{direct} opcional para reproducir el paper \\
+§III No replicar gobierno & --- & RNF-02; nunca se aceptan
+contraofertas \\
+§IV.B stdio como despliegue de desarrollo; SSE/HTTPS en
+producción & stdio & stdio + Streamable HTTP con auth \\
+§VII allowlists, validación, saneado, auditoría & no &
+pipeline + store + admin \\
+§VII SSI por invocación (futuro) & no & hueco
+\code{Authorizer} en el pipeline \\
+§VIII esquemas como contrato versionado & no &
+\code{schema_version} + test golden \\
+§VIII rate limiting, logging, auditoría & no & sí \\
+§VI.A Cliente determinista y mock & TS & \code{eval/} y
+\code{mockdata/} en Go \\
+\end{longtable}
+}
+
+\section{Entorno de
+evaluación}\label{entorno-de-evaluaciuxf3n}
+
+Base: \code{ds-protocol/examples/docker-compose.yaml}
+(proveedor :1200, consumidor :1100, backend mock :18080,
+modo \code{static}, sin token). Se añade
+\code{deploy/docker-compose.yaml} con:
+
+\begin{itemize}
+\tightlist
+\item
+  \code{mockdata} (Go) en :8080:
+  \code{GET /mock-data?product=&region=} → JSON con
+  \code{records[]} y \code{received_filters}.
+\item
+  Script de \emph{seed} (\code{eval seed}) que, contra el
+  \textbf{proveedor}, crea por API: dataset ``MCP Evaluation
+  Dataset'', distribución con \code{accessService} apuntando
+  al mock y una política ODRL \code{use} sin restricciones
+  (\code{POST /api/v1/catalog-agent/dataset-offerings}).
+\item
+  Onboarding consumidor→proveedor
+  (\code{POST /api/v1/peer-connection/connect}) como paso
+  previo, igual que
+  \code{ds-protocol/examples/scripts/onboard.sh}.
+\item
+  Stack de observabilidad de \code{ds-protocol} opcional
+  para la evidencia de trazas.
+\end{itemize}
+
+\section{\texorpdfstring{Escenarios deterministas
+(\texttt{mcp-dsagent eval})}{Escenarios deterministas ()}}\label{escenarios-deterministas-mcp-dsagent-eval}
+
+El cliente lanza el servidor por stdio (o se conecta por
+HTTP), ejecuta pasos fijos y emite un informe JSON +
+resumen.
+
+\textbf{E1 · Réplica del paper (\code{source=local},
+\code{allow_direct})} --- MCP apuntando al proveedor.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \code{tools/list} contiene \code{list_datasets},
+  \code{get_dataset_metadata}, \code{query_data_service}.
+\item
+  \code{list_datasets {source:local}} → contiene ``MCP
+  Evaluation Dataset''; se elige el primero.
+\item
+  \code{get_dataset_metadata} → ≥ 1
+  \code{access_service.endpoint_url}; se elige el primero.
+\item
+  \code{query_data_service {data_service_id, params:{product:"example"}}}
+  → JSON con \code{records},
+  \code{received_filters.product == "example"}.
+\end{enumerate}
+
+\textbf{E2 · Flujo gobernado completo} --- MCP apuntando al
+consumidor.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \code{connector_status} → \code{UP}.
+\item
+  \code{list_providers} → incluye \code{provider-a}.
+\item
+  \code{list_datasets {provider:"provider-a", query:"evaluation"}}
+  → 1 resultado.
+\item
+  \code{get_dataset_metadata} → ≥ 1 oferta.
+\item
+  \code{negotiate_access} → \code{status=agreed},
+  \code{agreement_id}.
+\item
+  \code{start_transfer} → \code{state=STARTED}.
+\item
+  \code{query_data_service {transfer_id, params}} → JSON del
+  backend vía proxy.
+\item
+  \code{stop_transfer} → \code{COMPLETED}.
+\item
+  Repetir 5 → reutiliza acuerdo (sin nueva negociación;
+  verificable en \code{upstream_calls}).
+\end{enumerate}
+
+\textbf{E3 · Gobierno y robustez}
+
+\begin{itemize}
+\tightlist
+\item
+  Herramienta deshabilitada no aparece en \code{tools/list}.
+\item
+  \code{query_data_service} con \code{data_service_id} y
+  \code{allow_direct:false} →
+  \code{tool_disabled}/\code{invalid_argument}.
+\item
+  \code{path: "../../admin"} → \code{invalid_argument} sin
+  llamadas upstream.
+\item
+  Token erróneo → \code{connector_status=UNAUTHORIZED},
+  herramientas fallan con \code{connector_unauthorized} en
+  \textless{} 50 ms.
+\item
+  Conector parado → \code{DOWN} tras \code{failures_to_down}
+  sondas; al volver, \code{UP} y transición registrada.
+\item
+  Ráfaga de 50 llamadas → \code{rate_limited} a partir del
+  \code{burst}.
+\item
+  Resultado grande → \code{truncated: true} y tamaño ≤
+  \code{max_result_bytes}.
+\end{itemize}
+
+\textbf{E4 · Cliente LLM real} Claude Desktop/Code con
+\code{mcpServers} apuntando al binario; tarea en lenguaje
+natural (``¿qué datos de evaluación ofrece provider-a?
+consigue acceso y enséñame los registros de
+product=example''). Se valida con la auditoría que la
+secuencia de herramientas coincide con E2.
+
+\section{Criterios de éxito (amplían §VI.B del
+paper)}\label{criterios-de-uxe9xito-ampluxedan-vi.b-del-paper}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Todas las interacciones MCP completan sin errores de
+  protocolo.
+\item
+  Cada respuesta es coherente con las entidades del ds-agent
+  (IDs verificados por API admin).
+\item
+  Los datos llegan \textbf{a través del dataplane} con
+  contrato y transferencia reales (E2).
+\item
+  Cada invocación tiene fila en \code{invocations}, sus
+  \code{upstream_calls} y una traza que enlaza con los spans
+  del ds-agent.
+\item
+  Las salvaguardas de E3 se comportan como se espera.
+\end{enumerate}
+
+\section{Métricas a reportar}\label{muxe9tricas-a-reportar}
+
+\begin{itemize}
+\tightlist
+\item
+  Latencia por herramienta (p50/p95) y sobrecarga del MCP
+  (duración total − suma upstream).
+\item
+  Nº de llamadas upstream por herramienta (coste de
+  abstracción).
+\item
+  Tamaño de resultado antes/después de truncar (efecto sobre
+  contexto).
+\item
+  Tiempo hasta \code{agreed} y hasta \code{STARTED}.
+\end{itemize}
+
+\section{Ejecución}\label{ejecuciuxf3n}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{task}\NormalTok{ test           }\CommentTok{\# unitarios + conformidad con {-}race}
+\ExtensionTok{task}\NormalTok{ conformance    }\CommentTok{\# solo conformance/ (TestT\_\textless{}REQ\textgreater{}), contra un ds{-}agent falso con estado}
+\ExtensionTok{task}\NormalTok{ trace          }\CommentTok{\# regenera TRACEABILITY.md (requisito → test)}
+\ExtensionTok{task}\NormalTok{ eval:fake      }\CommentTok{\# eval de 8 pasos contra deploy/fake{-}dsagent}
+\ExtensionTok{bin/mcp{-}dsagent}\NormalTok{ eval }\AttributeTok{{-}{-}provider{-}autopilot}\NormalTok{ http://127.0.0.1:1200   }\CommentTok{\# contra dev:consumer + dev:provider}
+\end{Highlighting}
+\end{Shaded}
+
+\section{Resultados
+(2026-12-11)}\label{resultados-2026-12-11}
+
+\begin{itemize}
+\tightlist
+\item
+  Conformidad: 46/46 requisitos con test
+  (\code{TRACEABILITY.md}); \code{go test -race ./...} en
+  verde; cobertura del núcleo ≥ 80 \%.
+\item
+  E2E real (dev:consumer 1100, dev:provider 1200 con
+  autopilot): los 8 pasos de \code{eval} pasan; una consulta
+  en frío (negociación + transferencia + lectura) tarda
+  \textasciitilde2,3 s; procesos etiquetados
+  \code{{"eunomia:agent":"mcp"}}; ni la base de datos, ni el
+  WAL, ni los logs, ni el informe contienen el token de
+  pull.
+\item
+  Validación exploratoria con un agente Claude como cliente
+  MCP. Hallazgos corregidos, cada uno con test de regresión:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    traversal codificado (\code{%2e%2e}, \code{%2F%2F})
+    aceptado; ahora se valida el path descodificado;
+  \item
+    403 del proxy tratado como \code{transfer_suspended} con
+    la transferencia \code{STARTED}; ahora es
+    \code{data_service_error};
+  \item
+    \code{retryable} engañoso: el 404 del proveedor y leer
+    una transferencia cerrada ya no son reintentables;
+  \item
+    \code{stop_transfer} no idempotente;
+  \item
+    \code{transfer_id} caducado con \code{dataset_id} daba
+    error; ahora obtiene otra transferencia;
+  \item
+    un fallo perdía el progreso; ahora \code{error.details}
+    lleva los ids y los pasos;
+  \item
+    historial de negociación con fechas a cero y en orden
+    inverso; ahora usa \code{occurredAt}, cronológico, con
+    la transición;
+  \item
+    sin límite de filas; ahora existe \code{max_rows};
+  \item
+    \code{list_datasets} no decía qué se puede leer; ahora
+    tiene \code{readable_distributions}.
+  \end{itemize}
+
+  Esquema de herramientas: 1.3.0.
+\item
+  Hallazgos que dependen del ds-agent:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \code{rpc/setup-request} no admite distribución (ver
+    \code{02-herramientas.md} §10);
+  \item
+    las RPC de transferencia faltan en
+    \code{merged_openapi.json} y solo están en
+    \code{fe-gateway.yaml} (el test de contrato carga
+    ambos).
+  \end{itemize}
+\end{itemize}

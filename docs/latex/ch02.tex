@@ -1,0 +1,530 @@
+\chapter{Catálogo cerrado de
+herramientas}\label{catuxe1logo-cerrado-de-herramientas}
+
+Principio: cada herramienta corresponde a una
+\textbf{intención del LLM}, no a un endpoint. La herramienta
+encapsula la secuencia de llamadas, los formatos JSON-LD,
+las cabeceras de auth y las esperas; el LLM solo ve un
+esquema pequeño y estable. Nada se genera dinámicamente
+desde el OpenAPI (paper §II).
+
+Convenciones
+
+\begin{itemize}
+\tightlist
+\item
+  \code{provider}: alias de \code{connector.peers} o DID
+  (\code{did:web:…}). Se resuelve a
+  \code{{did, dsp_address}}.
+\item
+  IDs del ds-agent: URNs (\code{urn:…}). Se validan con
+  \code{^urn:[a-z0-9][a-z0-9-]{0,31}:[^\s]+$}.
+\item
+  Rutas relativas a \code{connector.base_url} (consumidor).
+  \code{API} = \code{/api/v1}. \code{DSP} =
+  \code{/dsp/current}.
+\item
+  Cuerpos RPC con
+  \code{@context: https://w3id.org/eunomia/v1/context.jsonld}
+  y \code{@type: Rpc…}.
+\item
+  Toda salida incluye
+  \code{meta: {invocation_id, trace_id, truncated}}.
+\end{itemize}
+
+\section{Resumen}\label{resumen}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.0783}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1750}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1465}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1036}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.4967}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\#
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Herramienta
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Grupo
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lectura
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Llamadas al ds-agent
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & \code{connector_status} & Estado & sí & ninguna (estado
+cacheado del prober); \code{refresh:true} fuerza sonda \\
+2 & \code{list_providers} & Descubrimiento & sí &
+\code{GET API/mates} + peers de config \\
+3 & \code{list_datasets} & Descubrimiento & sí &
+\code{POST DSP/catalog/rpc/setup-catalog-request} · local:
+\code{GET API/catalog-agent/datasets} \\
+4 & \code{get_dataset_metadata} & Descubrimiento & sí &
+\code{POST DSP/catalog/rpc/setup-dataset-request} · local:
+\code{GET …/datasets/{id}},
+\code{…/distributions/dataset/{id}},
+\code{…/data-services/{id}},
+\code{…/odrl-policies?entity=} \\
+5 & \code{negotiate_access} & Contratación & no &
+\code{POST DSP/negotiations/rpc/setup-request-init}, polling
+\code{GET API/negotiation-agent/negotiation-processes/{id}},
+\code{rpc/setup-verification},
+\code{GET …/agreements/process/{id}} \\
+6 & \code{get_negotiation} & Contratación & sí &
+\code{GET …/negotiation-processes/{id}},
+\code{…/offers/process/{id}/last},
+\code{…/agreements/process/{id}} \\
+7 & \code{list_agreements} & Contratación & sí &
+\code{GET API/negotiation-agent/agreements?…} \\
+8 & \code{start_transfer} & Acceso & no &
+\code{POST DSP/transfers/rpc/setup-request}
+(\code{autoStart:true}), polling
+\code{GET API/transfer-agent/transfer-processes/{id}} \\
+9 & \code{get_transfer} & Acceso & sí &
+\code{GET …/transfer-processes/{id}},
+\code{GET API/transfer-agent/dataplane/dataplane-processes/transfer-process/{id}} \\
+10 & \code{query_data_service} & Acceso & sí* &
+\code{GET …/dataplane-processes/transfer-process/{id}},
+\code{GET …/{dpId}/info},
+\code{GET /dataplane/proxy/{dpId}/{path}?params} \\
+11 & \code{stop_transfer} & Acceso & no &
+\code{POST DSP/transfers/rpc/setup-completion} o
+\code{rpc/setup-termination} \\
+\end{longtable}
+}
+
+* \code{query_data_service} es de lectura sobre los datos,
+pero puede crear contratos si \code{auto_contract} está
+activo.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\section{\texorpdfstring{\texttt{connector\_status}}{}}\label{connector_status}
+
+Estado de la conexión con el ds-agent. Úsala antes de
+diagnosticar fallos.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada: \code{{ refresh?: bool }}
+\item
+  Salida:
+  \code{{ state: UP|DEGRADED|UNAUTHORIZED|DOWN|UNKNOWN, base_url, auth_mode, participant: {id, nick}, dsp_versions: [..], circuits: [{host, state}], token_expires_in_s?, last_probe_at, last_ok_at, consecutive_failures, last_error? }}
+\item
+  Anotaciones: \code{readOnly}, \code{idempotent}.
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{list\_providers}}{}}\label{list_providers}
+
+Proveedores con los que el conector puede hablar (onboarding
+hecho) más los alias de config.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada: \code{{ query?: string }}
+\item
+  Salida:
+  \code{{ providers: [{alias?, did, nick?, dsp_address?, source: config|mates|both}] }}
+\item
+  Mapeo: \code{GET API/mates} (participantes conocidos) ∪
+  \code{connector.peers}. Si un alias de config no aparece
+  en mates se marca \code{onboarded: false}: la llamada de
+  catálogo fallará porque falta el token GNAP.
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{list\_datasets}
+(paper)}{ (paper)}}\label{list_datasets-paper}
+
+Busca datasets en el catálogo de un proveedor. Paginado para
+no saturar el contexto.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+  \code{{ provider?: string, source?: "peer"|"local" = "peer", query?: string, keyword?: string, limit?: 1..50 = 20, offset?: int = 0, no_cache?: bool }}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \code{source=local} lista el catálogo del propio
+    ds-agent (modo exacto del paper contra un proveedor).
+  \item
+    Sin \code{provider} y con un solo peer configurado, se
+    usa ese.
+  \end{itemize}
+\item
+  Salida:
+  \code{{ provider, total, offset, limit, datasets: [{id, title, description, keywords[], themes[], offers_count, has_distributions}], next_offset? }}
+\item
+  Mapeo peer:
+  \code{POST DSP/catalog/rpc/setup-catalog-request} con
+  \code{{"@type":"RpcCatalogRequestMessage","associatedAgentPeer":<did>,"noCache":<no_cache>}}
+  → \code{response.dataset[]}. El catálogo completo se
+  cachea \code{catalog_cache_ttl} (def. 60 s) por proveedor;
+  filtrado y paginación en el MCP (el RPC no pagina).
+\item
+  Mapeo local:
+  \code{GET API/catalog-agent/datasets?limit=&cursor=}
+  (JSON-LD \code{@graph}, \code{x-total-count},
+  \code{x-next-cursor}). \code{offset} se traduce a cursor
+  recorriendo páginas y cacheando cursores.
+\item
+  Filtro: \code{query} sobre título/descripción
+  (case-insensitive, sin acentos); \code{keyword} exacto
+  sobre \code{dcat:keyword}.
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{get\_dataset\_metadata}
+(paper)}{ (paper)}}\label{get_dataset_metadata-paper}
+
+Detalle de un dataset: distribuciones, servicios de datos y
+ofertas ODRL negociables.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+  \code{{ dataset_id: urn, provider?: string, source?: "peer"|"local" }}
+\item
+  Salida:
+  \code{{ id, title, description, keywords[], issued?, modified?, creator?, offers: [{offer_id, actions[], constraints_summary, raw?}], distributions: [{id, title?, format?, access_service: {id, title?, endpoint_url?, endpoint_description?}}], contract_status: {agreement_id?, transfer_id?} }}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \code{contract_status} se rellena desde el almacén local
+    de operaciones (acuerdos/transferencias ya obtenidos
+    para ese dataset y proveedor) para que el LLM no
+    renegocie.
+  \item
+    \code{raw} (oferta ODRL completa) solo si
+    \code{include_raw_offers: true} en config; por defecto
+    resumen legible.
+  \end{itemize}
+\item
+  Mapeo peer:
+  \code{POST DSP/catalog/rpc/setup-dataset-request}
+  \code{{"@type":"RpcDatasetRequestMessage","associatedAgentPeer","dataset"}}.
+\item
+  Mapeo local: tabla 1b del paper actualizada
+  (\code{/datasets/{id}},
+  \code{/distributions/dataset/{id}}, \code{accessService} →
+  \code{/data-services/{id}},
+  \code{/odrl-policies?entity={id}}).
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{negotiate\_access}}{}}\label{negotiate_access}
+
+Pide acceso a un dataset aceptando una de sus ofertas. No
+negocia términos: propone la oferta tal cual.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+  \code{{ provider: string, dataset_id: urn, offer_id: urn, wait_seconds?: 0..120 = 30 }}
+\item
+  Salida:
+  \code{{ negotiation_id, state, agreement_id?, status: "agreed"|"pending"|"needs_decision"|"terminated", counter_offer?, reason? }}
+\item
+  Anotaciones: \code{destructive: false},
+  \code{idempotent: true} (por clave
+  \code{provider+dataset+offer}: si existe un acuerdo
+  vigente o una negociación en curso se devuelve esa).
+\item
+  Mapeo:
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \code{POST DSP/negotiations/rpc/setup-request-init} con
+    \code{{"@type":"RpcNegotiationRequestInitMessage","associatedAgentPeer":<did>,"providerAddress":<dsp_address>,"offer":{"@id":<offer_id>,"@type":"Offer","target":<dataset_id>,"permission":[...]}}}.
+    La \code{permission} se copia de la oferta del catálogo
+    (se relee con \code{setup-dataset-request}), no la
+    inventa el LLM.
+  \item
+    Polling
+    \code{GET API/negotiation-agent/negotiation-processes/{id}}
+    con backoff hasta estado estable o \code{wait_seconds}.
+  \item
+    \code{AGREED} + \code{negotiation.auto_verify: true} →
+    \code{POST rpc/setup-verification {"@id"}} (acuse de
+    protocolo DSP, sin decisión de política).
+  \item
+    \code{FINALIZED} → \code{GET …/agreements/process/{id}}
+    → \code{items[0].id}.
+  \item
+    \code{OFFERED} (contraoferta) → \code{needs_decision}
+    con la oferta. \textbf{No} se acepta automáticamente.
+  \end{enumerate}
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{get\_negotiation}}{}}\label{get_negotiation}
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada: \code{{ negotiation_id: urn }}
+\item
+  Salida: misma forma que \code{negotiate_access} más
+  \code{history: [{state, at}]} (de
+  \code{negotiation-messages/process/{id}}).
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{list\_agreements}}{}}\label{list_agreements}
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+  \code{{ provider?: string, dataset_id?: urn, limit?: 1..50 = 20, cursor?: string }}
+\item
+  Salida:
+  \code{{ agreements: [{agreement_id, dataset_id, provider_did, state, created_at, negotiation_id}], next_cursor? }}
+\item
+  Mapeo:
+  \code{GET API/negotiation-agent/agreements?target=&providerId=&limit=&cursor=}.
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{start\_transfer}}{}}\label{start_transfer}
+
+Abre una transferencia \code{http+pull} sobre un acuerdo.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+  \code{{ agreement_id: urn, provider?: string, wait_seconds?: 0..60 = 20 }}
+\item
+  Salida:
+  \code{{ transfer_id, state, ready: bool, status: "started"|"pending"|"terminated", reason? }}
+\item
+  Idempotente: si hay una transferencia \code{STARTED} del
+  MCP para ese acuerdo, se reutiliza.
+\item
+  Mapeo: \code{POST DSP/transfers/rpc/setup-request} con
+  \code{{"@type":"RpcTransferRequestMessage","associatedAgentPeer","agreementId","format":"http+pull","providerAddress","autoStart":true}}
+  → \code{transferAgentModel.id}; polling
+  \code{GET API/transfer-agent/transfer-processes/{id}}
+  hasta \code{STARTED}. Fallback
+  (\code{transfer.use_bff_rpc: true}):
+  \code{POST DSP/transfers/bff-rpc/setup-request}.
+\item
+  El formato \code{http+push} queda fuera: requiere un
+  endpoint receptor que el LLM no controla.
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{get\_transfer}}{}}\label{get_transfer}
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada: \code{{ transfer_id: urn }}
+\item
+  Salida:
+  \code{{ transfer_id, state, agreement_id, provider_did, dataplane: {id, state, interaction_mode, ready}, state_reason? }}
+  (sin token ni \code{ingress_url} interna).
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{query\_data\_service}
+(paper)}{ (paper)}}\label{query_data_service-paper}
+
+Lee datos de un dataset a través del dataplane; si hace
+falta, negocia y transfiere antes (\code{auto_contract},
+def. \code{true}).
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \code{{ transfer_id: urn, path?, params?, max_rows? }}:
+    lee por una transferencia \code{STARTED}.
+  \item
+    \code{{ provider?, dataset_id: urn, distribution_id?, path?, params?, max_rows?, wait_seconds? }}:
+    reutiliza una transferencia \code{STARTED} del almacén o
+    encadena negociación (primera oferta, sin contraofertas,
+    etiquetada \code{eunomia:agent: "mcp"}) y
+    \code{rpc/setup-request} con \code{autoStart}.
+  \item
+    Con ambos, \code{transfer_id} manda mientras siga
+    \code{STARTED}; si ya terminó, se usa \code{dataset_id}
+    para obtener otra.
+  \end{itemize}
+\item
+  Salida:
+  \code{{ status: ok|pending|choose_distribution|data_service_error, transfer_id, agreement_id, negotiation_id, http_status, content_type, row_count, rows_returned?, bytes, data|text, distributions?, steps, reason? }}.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \code{choose_distribution}: el dataset tiene varias
+    distribuciones \code{http+pull}; se repite con
+    \code{distribution_id}.
+  \item
+    \code{data_service_error}: contrato y transferencia
+    bien, pero el servicio del proveedor respondió no-2xx
+    (también un 403 del proxy con la transferencia
+    \code{STARTED}).
+  \item
+    \code{max_rows} (1--1000) recorta la lista de filas
+    (\code{records}, \code{items}, \code{data}\ldots);
+    \code{row_count} conserva el total.
+  \end{itemize}
+\item
+  Errores: llevan \code{error.details} con
+  \code{negotiation_id}, \code{agreement_id},
+  \code{transfer_id} y \code{steps} ya obtenidos, para
+  reanudar en vez de repetir. Leer una transferencia
+  \code{COMPLETED}/\code{TERMINATED} da
+  \code{transfer_suspended} con \code{retryable: false} y la
+  pista de repetir con \code{dataset_id}.
+\item
+  Mapeo:
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \code{GET API/transfer-agent/dataplane/dataplane-processes/transfer-process/{transfer_id}}
+    → \code{id} y token de pull (solo en memoria; nunca
+    llega al LLM, a logs ni a la base de datos).
+  \item
+    \code{GET …/dataplane-processes/{dpId}/info} →
+    \code{ingress_url}.
+  \item
+    \code{GET {ingress_url}/{path}?params} con
+    \code{Authorization: Bearer <token>}.
+  \end{enumerate}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \code{path}: se quitan las \code{/} iniciales; se
+    comprueba también descodificado (hasta 3 niveles de
+    \code{%xx}), así que \code{%2e%2e}, \code{%2F%2F} o
+    \code{%252e} se rechazan; \code{params}: claves
+    \code{[A-Za-z0-9_.-[]]{1,64}}, valores ≤ 512 chars.
+  \item
+    \code{ingress_url} debe compartir host con
+    \code{connector.base_url} o estar en
+    \code{connector.dataplane_allowed_hosts} (SSRF).
+  \end{itemize}
+\item
+  Limitación del ds-agent: el cuerpo de
+  \code{rpc/setup-request} no lleva distribución; el
+  proveedor elige por formato
+  (\code{get_distribution_by_format}). Si dos distribuciones
+  comparten formato, \code{distribution_id} no puede
+  imponerse, y si la elegida no tiene conector el proveedor
+  responde 404 (\code{not_found}, no reintentable).
+\end{itemize}
+
+\section{\texorpdfstring{\texttt{stop\_transfer}}{}}\label{stop_transfer}
+
+Idempotente: sobre una transferencia ya
+\code{COMPLETED}/\code{TERMINATED} devuelve su estado sin
+llamar al ds-agent.
+
+\begin{itemize}
+\tightlist
+\item
+  Entrada:
+  \code{{ transfer_id: urn, mode?: "complete"|"terminate" = "complete", reason?: string }}
+\item
+  Salida: \code{{ transfer_id, state }}
+\item
+  Anotaciones: \code{destructive: true}.
+\item
+  Mapeo:
+  \code{POST DSP/transfers/rpc/setup-completion {"@id"}} o
+  \code{rpc/setup-termination {"@id","code","reason":[..]}}.
+\end{itemize}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\section{Recursos MCP}\label{recursos-mcp}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.3460}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.6540}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+URI
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contenido
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\code{dsagent://status} & Igual que \code{connector_status}.
+Notifica \code{resources/updated} en cada transición si el
+cliente se suscribe. \\
+\code{dsagent://invocations/recent} & Últimas 50
+invocaciones de la sesión actual (resumen, sin
+argumentos). \\
+\end{longtable}
+}
+
+\section{Errores normalizados}\label{errores-normalizados}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3244}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4956}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.1800}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\code{code}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Origen
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\code{retryable}
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\code{invalid_argument} & validación de entrada & no \\
+\code{tool_disabled} & allowlist & no \\
+\code{rate_limited} & gobierno & sí \\
+\code{connector_unavailable} & prober \code{DOWN}, circuito
+abierto, timeout & sí \\
+\code{connector_unauthorized} & 401/403 de OAuth del
+ds-agent & no \\
+\code{provider_unknown} & alias/DID no resoluble & no \\
+\code{provider_not_onboarded} & error GNAP en RPC de
+catálogo & no \\
+\code{not_found} & 404 del ds-agent & no \\
+\code{policy_rejected} & negociación \code{TERMINATED} por
+el proveedor & no \\
+\code{needs_decision} & contraoferta & no \\
+\code{transfer_not_ready} / \code{transfer_suspended} &
+dataplane 401/403 & sí \\
+\code{upstream_error} & resto (incluye cuerpo
+\code{{message, error_code, reasons}} o error DSP
+\code{{code, reason[]}} resumido) & según estado \\
+\end{longtable}
+}
+
+\section{Versionado de
+esquemas}\label{versionado-de-esquemas}
+
+\code{tools.schema_version} (semver) se publica en
+\code{serverInfo} y en la descripción de cada herramienta.
+Un test golden serializa todos los esquemas; cambiarlos sin
+subir versión rompe la build (paper §VIII).

@@ -1,0 +1,11 @@
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\participant{M}{0}{TokenSource oidc}\participant{K}{8}{Keycloak}
+\foreach \p in {M,K}{\lifeline{\p}{4}}
+\mess{M}{K}{1}{POST /realms/\{r\}/protocol/openid-connect/token}
+\reply{K}{M}{2}{access\_token (exp), refresh\_token?}
+\act{M}{3}{programar refresco en exp $-$ refresh\_skew (30\,s)}
+\act{M}{4}{401 del ds-agent $\Rightarrow$ invalidar y reintentar una vez}
+\end{tikzpicture}
+\caption{F7 · Obtención y refresco del token OIDC.}
+\end{figure}
