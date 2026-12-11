@@ -8,10 +8,10 @@
 # Safe to run again: finished steps are skipped.
 set -euo pipefail
 
-AUTHORITY_URL="${AUTHORITY_URL:-http://127.0.0.1:1500}"
-PROVIDER_URL="${PROVIDER_URL:-http://127.0.0.1:1200}"
-CONSUMER_URL="${CONSUMER_URL:-http://127.0.0.1:1100}"
-MCP_URL="${MCP_URL:-http://127.0.0.1:8090}"
+AUTHORITY_URL="${AUTHORITY_URL:-http://127.0.0.1:${HEIMDALL_PORT:-1500}}"
+PROVIDER_URL="${PROVIDER_URL:-http://127.0.0.1:${PROVIDER_PORT:-1200}}"
+CONSUMER_URL="${CONSUMER_URL:-http://127.0.0.1:${CONSUMER_PORT:-1100}}"
+MCP_URL="${MCP_URL:-http://127.0.0.1:${MCP_PORT:-8090}}"
 # How the containers reach each other inside the compose network.
 INTERNAL_AUTHORITY_URL="${INTERNAL_AUTHORITY_URL:-http://heimdall:1500}"
 INTERNAL_PROVIDER_URL="${INTERNAL_PROVIDER_URL:-http://provider:1200}"

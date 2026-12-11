@@ -1,7 +1,7 @@
 # Example dataspace
 
-A complete dataspace on your machine, with mcp-dsagent in front of it: one `docker compose up`, one
-onboarding script, and Claude can ask the provider for data.
+A complete dataspace on your machine, with mcp-dsagent in front of it: one command, and Claude can ask
+the provider for data.
 
 ```mermaid
 flowchart LR
@@ -38,18 +38,20 @@ fixed name, so the stack does not collide with other Eunomia containers you may 
 - Docker with Compose v2. On Apple silicon the ds-agent, Heimdall and Fafnir images run under amd64
   emulation (enable Rosetta in Docker Desktop for speed).
 - `curl`, `jq`; `openssl` and `python3` for the local credential fallback (see below).
-- Free host ports 1100, 1200, 1500 and 8090 (override with `CONSUMER_PORT`, `PROVIDER_PORT`, `HEIMDALL_PORT`,
-  `MCP_PORT`).
+- Free host ports 1100, 1200 and 1500 (override with `CONSUMER_PORT`, `PROVIDER_PORT`, `HEIMDALL_PORT`).
+  Stop the ds-protocol dev agents first: they use the same ports. mcp-dsagent takes 8090, or the next
+  free port up to 8099 when 8090 is busy (`MCP_PORT` fixes it).
 
 ## Run it
 
 ```sh
-cd examples/dataspace
-docker compose up -d --build     # about a minute the first time, plus image pulls
-./onboard.sh                     # a few seconds; safe to run again
+task example:up                  # from the repository root; or examples/dataspace/up.sh
 ```
 
-Or from the repository root: `task example:up` (and `task example:down`).
+About a minute and a half the first time, plus image pulls. `up.sh` checks the host ports and says which
+process holds a busy one, builds and starts the stack, waits until every service is healthy and runs
+`onboard.sh`. The last line prints the MCP endpoint. Running it again on a running stack is safe.
+`task example:down` removes everything, volumes included.
 
 `onboard.sh` does what a dataspace operator would:
 
@@ -98,8 +100,12 @@ claude mcp add --transport http dataspace http://localhost:8090/mcp \
 }
 ```
 
-Restart Claude Desktop. The `.mcpb` extension is meant for a consumer reachable from your machine; here the
-dataplane URLs use the compose host names (`consumer`), so use the HTTP endpoint instead.
+Restart Claude Desktop.
+
+**Claude Desktop extension** (`.mcpb` 0.2.1 or later): its defaults already fit this example, consumer
+`http://127.0.0.1:1100` and provider `provider-a=http://127.0.0.1:1200`. mcp-dsagent negotiates at the
+address the consumer registered for that provider (`http://provider:1200`) and reads the consumer's pull
+proxy at the consumer URL you configured, so the Docker host names never need to resolve on your machine.
 
 **Console**: <http://localhost:8090/ui/>, sign in with the admin token. It shows every tool call, the
 ds-agent calls behind it, the contracts and transfers, and has a tool playground.
@@ -135,7 +141,8 @@ docker compose down -v     # removes containers, volumes (databases, vaults, aud
 | `pending` from `negotiate_access` or `query_data_service` | The provider has not agreed yet; ask again. With the open offer of this example it agrees within a second. |
 | Second read on a transfer fails with 500 | You are using a Redis without RedisJSON. Keep `REDIS_IMAGE` on `redis/redis-stack-server`. |
 | `onboard.sh` fails halfway | Run it again; finished steps are skipped. To start over, `docker compose down -v`. |
-| Port already in use | Set `CONSUMER_PORT`, `PROVIDER_PORT`, `HEIMDALL_PORT` or `MCP_PORT`, and pass the same URLs to `onboard.sh` (`CONSUMER_URL`, `PROVIDER_URL`, `AUTHORITY_URL`, `MCP_URL`). |
+| `up.sh` says a port is in use | It names the process. Stop it (often the ds-protocol dev agents or a dev Heimdall), or move the example with `CONSUMER_PORT`, `PROVIDER_PORT`, `HEIMDALL_PORT` or `MCP_PORT`; `onboard.sh` and `mcp-call.sh` follow the same variables. |
+| `/mcp` answers 404 on `127.0.0.1:8090` | Another process (for instance the Claude Desktop extension's console) holds `127.0.0.1:8090` while Docker listens on `*:8090`. `up.sh` avoids it by moving mcp-dsagent to a free port; use the endpoint it prints. |
 | `ds-agent` image too new or too old | Pin one with `EUNOMIA_IMAGE=quay.io/eunomia_upm/ds-agent:<tag>`; the example was tested with `dev-future` of 2026-12-10 (`sha-d2af314`). |
 
 ## What is in this folder
@@ -143,6 +150,7 @@ docker compose down -v     # removes containers, volumes (databases, vaults, aud
 | Path | Content |
 |---|---|
 | `docker-compose.yaml` | The stack |
+| `up.sh` | Port check, `docker compose up --wait` and onboarding in one go |
 | `onboard.sh` | Onboarding and catalog registration |
 | `mcp-call.sh` | Calls an MCP tool from the shell |
 | `config/` | ds-agent, Heimdall and Fafnir configuration |
