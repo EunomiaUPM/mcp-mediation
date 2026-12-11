@@ -10,7 +10,7 @@ import { defineConfig, loadEnv } from "vite";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "MCPDS_");
   const admin = env.MCPDS_ADMIN_URL || "http://127.0.0.1:9464";
-  // The embed mode builds the console served by the Go binary under /ui/ (internal/webui, -tags gui).
+  // The embed mode builds the console served by the Go binary under /ui/ (internal/webui).
   const embed = mode === "embed";
   return {
     base: embed ? "/ui/" : "/",

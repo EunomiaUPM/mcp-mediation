@@ -437,3 +437,46 @@ func TestT_RF_40_ConsoleCallsAreAudited(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 }
+
+// TestT_RF_40_ConsoleSharesMCPPort: under http the console and admin API share the MCP listener, each with its own token.
+func TestT_RF_40_ConsoleSharesMCPPort(t *testing.T) {
+	e := newEnv(t, with("server.transport", "http"), with("server.http.auth.tokens", []string{"mcp-token"}), with("admin.enabled", true),
+		with("admin.token", "adm"))
+	h, err := e.app.HTTPHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	status := func(method, path, tok string) int {
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, c := range []struct {
+		method, path, tok string
+		want              int
+	}{
+		{"GET", "/healthz", "", 200},
+		{"GET", "/admin/status", "", 401},
+		{"GET", "/admin/status", "mcp-token", 401},
+		{"GET", "/admin/status", "adm", 200},
+		{"POST", "/mcp", "", 401},
+		{"POST", "/mcp", "adm", 401},
+	} {
+		if got := status(c.method, c.path, c.tok); got != c.want {
+			t.Errorf("%s %s with %q: %d, want %d", c.method, c.path, c.tok, got, c.want)
+		}
+	}
+	if e.app.Config.AdminAddr() != "" {
+		t.Fatalf("no separate admin listener expected, got %q", e.app.Config.AdminAddr())
+	}
+}

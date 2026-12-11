@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Enabled reports whether the console was compiled in.
+// Enabled reports whether the console was built before compiling (dist/index.html is embedded).
 func Enabled() bool { return assets != nil }
 
 // Handler serves the console under prefix (e.g. /ui/); unknown paths fall back to index.html for client routing.

@@ -179,3 +179,29 @@ func TestT_RF_50_VisualizationRules(t *testing.T) {
 		t.Fatalf("want validation errors, got %v", err)
 	}
 }
+
+// TestT_RF_40_AdminListener: the console shares the MCP port under http, keeps 127.0.0.1:9464 under stdio, and a
+// shared console needs its own token.
+func TestT_RF_40_AdminListener(t *testing.T) {
+	load := func(yaml string) (*Config, error) {
+		file := filepath.Join(t.TempDir(), "config.yaml")
+		os.WriteFile(file, []byte(yaml), 0o600)
+		return Load(viper.New(), file)
+	}
+	cfg, err := load("{}\n")
+	if err != nil || cfg.AdminShared() || cfg.AdminAddr() != DefaultAdminAddr {
+		t.Fatalf("stdio: shared=%v addr=%q err=%v", cfg.AdminShared(), cfg.AdminAddr(), err)
+	}
+	httpCfg := "server: {transport: http, http: {auth: {tokens: [t]}}}\n"
+	if _, err := load(httpCfg); err == nil || !strings.Contains(err.Error(), "admin.token") {
+		t.Fatalf("shared console without admin token must fail, got %v", err)
+	}
+	cfg, err = load(httpCfg + "admin: {token: adm}\n")
+	if err != nil || !cfg.AdminShared() || cfg.AdminAddr() != "" {
+		t.Fatalf("http shared: shared=%v addr=%q err=%v", cfg.AdminShared(), cfg.AdminAddr(), err)
+	}
+	cfg, err = load(httpCfg + "admin: {addr: '127.0.0.1:9500'}\n")
+	if err != nil || cfg.AdminShared() || cfg.AdminAddr() != "127.0.0.1:9500" {
+		t.Fatalf("http separate: shared=%v addr=%q err=%v", cfg.AdminShared(), cfg.AdminAddr(), err)
+	}
+}

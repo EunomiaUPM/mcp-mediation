@@ -144,15 +144,15 @@ func (a *App) Run(ctx context.Context) error {
 
 	var servers []*http.Server
 	errCh := make(chan error, 3)
-	if cfg.Admin.Enabled {
-		hs := &http.Server{Addr: cfg.Admin.Addr, Handler: a.Admin.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	if addr := cfg.AdminAddr(); addr != "" {
+		hs := &http.Server{Addr: addr, Handler: a.Admin.Handler(), ReadHeaderTimeout: 5 * time.Second}
 		switch err := listen(hs, errCh); {
 		case err == nil:
 			servers = append(servers, hs)
-			a.Log.Info("admin listening", "addr", cfg.Admin.Addr)
+			a.Log.Info("admin listening", "addr", addr, "console", webui.Enabled())
 		case cfg.Server.Transport == "stdio":
 			// MCP hosts may spawn several stdio instances; only the first one gets the admin port.
-			a.Log.Warn("admin listener disabled for this instance", "addr", cfg.Admin.Addr, "error", err)
+			a.Log.Warn("admin listener disabled for this instance", "addr", addr, "error", err)
 		default:
 			return fmt.Errorf("admin: %w", err)
 		}
@@ -160,18 +160,17 @@ func (a *App) Run(ctx context.Context) error {
 
 	switch cfg.Server.Transport {
 	case "http":
-		h, err := a.MCP.HTTPHandler()
+		mux, err := a.HTTPHandler()
 		if err != nil {
 			return err
 		}
-		mux := http.NewServeMux()
-		mux.Handle(cfg.Server.HTTP.Path, h)
 		hs := &http.Server{Addr: cfg.Server.HTTP.Addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 		if err := listen(hs, errCh); err != nil {
 			return fmt.Errorf("mcp http: %w", err)
 		}
 		servers = append(servers, hs)
-		a.Log.Info("mcp listening (streamable http)", "addr", cfg.Server.HTTP.Addr, "path", cfg.Server.HTTP.Path)
+		a.Log.Info("mcp listening (streamable http)", "addr", cfg.Server.HTTP.Addr, "path", cfg.Server.HTTP.Path,
+			"console", cfg.AdminShared() && webui.Enabled())
 		select {
 		case <-ctx.Done():
 		case err := <-errCh:
@@ -203,6 +202,21 @@ func (a *App) Run(ctx context.Context) error {
 	wg.Wait()
 	a.Close(sctx)
 	return nil
+}
+
+// HTTPHandler serves MCP at server.http.path and, unless admin.addr gives them their own listener, the console,
+// admin API, probes and metrics on the same port.
+func (a *App) HTTPHandler() (http.Handler, error) {
+	h, err := a.MCP.HTTPHandler()
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle(a.Config.Server.HTTP.Path, h)
+	if a.Config.AdminShared() {
+		mux.Handle("/", a.Admin.Handler())
+	}
+	return mux, nil
 }
 
 func listen(hs *http.Server, errCh chan<- error) error {

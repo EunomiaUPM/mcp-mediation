@@ -116,8 +116,9 @@ conector**: toda decisión de identidad, política y contrato sigue siendo autor
 - **RF-35** Backend SQLite por defecto (sin CGO); PostgreSQL opcional con la misma interfaz.
 
 ### Administración
-- **RF-40** Servidor HTTP admin separado: `/healthz`, `/readyz`, `/metrics`, `/admin/status`, `/admin/invocations`,
-  `/admin/invocations/{id}`, `/admin/operations`. Protegido por token admin.
+- **RF-40** API admin y consola web embebida en todo binario: `/healthz`, `/readyz`, `/metrics`, `/admin/status`,
+  `/admin/invocations`, `/admin/invocations/{id}`, `/admin/operations`, `/ui/`. Con transporte HTTP comparten el
+  puerto de MCP; con stdio, o si `admin.addr` lo pide, tienen su propio listener. Protegido por token admin.
 - **RF-41** CLI: `serve`, `eval`, `migrate`, `config print` (con secretos enmascarados), `version`.
 
 ### Visualización

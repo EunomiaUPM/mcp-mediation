@@ -9,10 +9,10 @@ OUT=bin/mcpb
 LDFLAGS="-s -w -X main.version=${VERSION}"
 
 rm -rf "$OUT" && mkdir -p "$OUT/server"
-[ -f internal/webui/dist/index.html ] || { echo "console not built: run task build:gui first" >&2; exit 1; }
+[ -f internal/webui/dist/index.html ] || { echo "console not built: run task gui first" >&2; exit 1; }
 
 for arch in arm64 amd64; do
-  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -tags gui -ldflags="$LDFLAGS" \
+  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags="$LDFLAGS" \
     -o "$OUT/mcp-dsagent-$arch" ./cmd/mcp-dsagent
 done
 lipo -create -output "$OUT/server/mcp-dsagent" "$OUT/mcp-dsagent-arm64" "$OUT/mcp-dsagent-amd64"

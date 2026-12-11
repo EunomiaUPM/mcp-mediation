@@ -48,19 +48,24 @@ tasks:
     cmds: ["go run ./conformance/trace"]
 
   build:
-    desc: Build mcp-dsagent and fake-dsagent into bin/.
+    desc: Build the console, then mcp-dsagent (serving it under /ui/) and fake-dsagent into bin/.
+    deps: [gui]
+    cmds: [{task: "build:go"}]
+
+  build:go:
+    desc: Go only; embeds the last console build in internal/webui/dist (none means no /ui/).
     cmds:
       - mkdir -p bin
       - CGO_ENABLED=0 go build -trimpath -ldflags="{{.LDFLAGS}}" -o bin/mcp-dsagent ./cmd/mcp-dsagent
       - CGO_ENABLED=0 go build -trimpath -o bin/fake-dsagent ./deploy/fake-dsagent
 
-  build:gui:
-    desc: Build the console (gui/) and embed it in mcp-dsagent under /ui/ on the admin listener (requires pnpm).
+  gui:
+    desc: Build the console (gui/) into internal/webui/dist (requires pnpm); skipped when its sources are unchanged.
+    sources: ["gui/src/**/*", "gui/index.html", "gui/package.json", "gui/pnpm-lock.yaml", "gui/vite.config.ts", "gui/public/**/*"]
+    generates: ["internal/webui/dist/index.html"]
     cmds:
       - cd gui && pnpm install --frozen-lockfile && pnpm build:embed
       - touch internal/webui/dist/.gitkeep
-      - mkdir -p bin
-      - CGO_ENABLED=0 go build -trimpath -tags gui -ldflags="{{.LDFLAGS}}" -o bin/mcp-dsagent ./cmd/mcp-dsagent
 
   gui:dev:
     desc: Start the console with the Vite dev server, proxying /admin to the admin listener (http://localhost:5373).
@@ -109,7 +114,7 @@ tasks:
 
   mcpb:
     desc: Build the Claude Desktop extension bin/mcp-dsagent.mcpb (macOS universal, console embedded; needs pnpm and npx).
-    deps: [build:gui]
+    deps: [gui]
     env: { VERSION: '{{.MCPB_VERSION | default "0.1.0"}}' }
     cmds: ["bash deploy/mcpb/build.sh"]
 

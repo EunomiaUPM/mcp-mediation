@@ -19,3 +19,4 @@ internal/webui/dist/*
 .vscode/
 docs/latex/main.pdf
 test-results/
+.task/

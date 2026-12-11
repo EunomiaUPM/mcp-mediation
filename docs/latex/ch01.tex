@@ -314,15 +314,41 @@ conector}\label{conexiuxf3n-con-el-conector}
 \begin{itemize}
 \tightlist
 \item
-  \textbf{RF-40} Servidor HTTP admin separado:
-  \code{/healthz}, \code{/readyz}, \code{/metrics},
+  \textbf{RF-40} API admin y consola web embebida en todo
+  binario: \code{/healthz}, \code{/readyz}, \code{/metrics},
   \code{/admin/status}, \code{/admin/invocations},
-  \code{/admin/invocations/{id}}, \code{/admin/operations}.
-  Protegido por token admin.
+  \code{/admin/invocations/{id}}, \code{/admin/operations},
+  \code{/ui/}. Con transporte HTTP comparten el puerto de
+  MCP; con stdio, o si \code{admin.addr} lo pide, tienen su
+  propio listener. Protegido por token admin.
 \item
   \textbf{RF-41} CLI: \code{serve}, \code{eval},
   \code{migrate}, \code{config print} (con secretos
   enmascarados), \code{version}.
+\end{itemize}
+
+\subsection{Visualización}\label{visualizaciuxf3n}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{RF-50} Pistas de visualización por dataset o
+  distribución: el proveedor las publica en su catálogo
+  (\code{eunomia:visualization}: gráfico, ejes, unidad,
+  columnas, etiquetas) y la configuración local las
+  sustituye. Se devuelven en \code{get_dataset_metadata} y
+  \code{query_data_service}, saneadas y acotadas.
+\item
+  \textbf{RF-51} Vista MCP Apps
+  (\code{ui://mcp-dsagent/data-view},
+  \code{text/html;profile=mcp-app}) enlazada a
+  \code{query_data_service}: tabla con orden, filtro y
+  paginación, gráfico según la pista o inferido de las
+  columnas, pasos del proceso y acciones (cargar todas las
+  filas, cerrar la transferencia, elegir distribución,
+  reintentar). Los clientes sin MCP Apps reciben el
+  resultado de siempre; se puede desactivar con
+  \code{tools.apps}.
 \end{itemize}
 
 \section{Requisitos no
