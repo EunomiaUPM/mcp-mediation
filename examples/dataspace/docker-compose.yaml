@@ -1,0 +1,252 @@
+# A complete example dataspace for mcp-dsagent: Heimdall authority, provider and consumer ds-agents,
+# a mock weather data service and mcp-dsagent (MCP + console on :8090). Run ./onboard.sh once it is up.
+# Only 1100, 1200, 1500 and 8090 are published; databases, caches and wallets stay inside the network.
+name: mcp-dataspace
+
+x-fafnir: &fafnir
+  image: ${FAFNIR_IMAGE:-rmenendez8/fafnir:v0.5.0}
+  platform: linux/amd64
+  env_file: [./env/wallet.env]
+
+x-wallet-health: &wallet-health
+  test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7001/readiness"]
+  interval: 5s
+  timeout: 3s
+  retries: 30
+
+x-vault-init: &vault-init
+  image: ${PYTHON_IMAGE:-python:3.12-alpine}
+  restart: "no"
+  # Seeds the writable dev vault volume with the example key material; files already there are kept.
+  command: ["sh", "-c", "mkdir -p /app/vault/secrets && cp -n /seed/* /app/vault/secrets/ && chmod -R a+rwX /app/vault"]
+
+x-agent: &agent
+  image: ${EUNOMIA_IMAGE:-quay.io/eunomia_upm/ds-agent:dev-future}
+  platform: linux/amd64
+  env_file: [./env/vault.env]
+  environment:
+    RUST_LOG: ${AGENT_LOG:-info}
+
+services:
+  # ── Authority ───────────────────────────────────────────────────────────────
+  heimdall-db:
+    image: postgres:16-alpine
+    env_file: [./env/heimdall.db.env]
+    healthcheck: &pg-health
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 30
+
+  heimdall-vault-init:
+    <<: *vault-init
+    volumes: ["./vault/heimdall:/seed:ro", "heimdall-vault:/app/vault"]
+
+  heimdall-wallet-setup:
+    <<: *fafnir
+    command: ["setup", "--env-file", "/app/static/fafnir/config.yaml"]
+    restart: "no"
+    depends_on: { heimdall-db: { condition: service_healthy } }
+    volumes: &heimdall-wallet-vol
+      - ./config/heimdall-wallet.yaml:/app/static/fafnir/config.yaml:ro
+      - ./vault/heimdall/db.json.example:/app/vault/secrets/db.json.example:ro
+
+  heimdall-wallet:
+    <<: *fafnir
+    command: ["start", "--env-file", "/app/static/fafnir/config.yaml"]
+    restart: unless-stopped
+    depends_on: { heimdall-wallet-setup: { condition: service_completed_successfully } }
+    volumes: *heimdall-wallet-vol
+    healthcheck: *wallet-health
+
+  heimdall-setup:
+    image: ${HEIMDALL_IMAGE:-quay.io/eunomia_upm/heimdall:latest}
+    platform: ${HEIMDALL_PLATFORM:-linux/amd64}
+    command: ["setup", "--env-file", "/app/static/config/heimdall.yaml"]
+    restart: "no"
+    env_file: [./env/vault.env]
+    depends_on:
+      heimdall-db: { condition: service_healthy }
+      heimdall-vault-init: { condition: service_completed_successfully }
+    volumes: &heimdall-vol
+      - ./config/heimdall.yaml:/app/static/config/heimdall.yaml:ro
+      - ./static/specs:/app/static/specs:ro
+      - heimdall-vault:/app/vault
+
+  heimdall:
+    image: ${HEIMDALL_IMAGE:-quay.io/eunomia_upm/heimdall:latest}
+    platform: ${HEIMDALL_PLATFORM:-linux/amd64}
+    command: ["start", "--env-file", "/app/static/config/heimdall.yaml"]
+    restart: unless-stopped
+    env_file: [./env/vault.env]
+    ports: ["${HEIMDALL_PORT:-1500}:1500"]
+    depends_on:
+      heimdall-setup: { condition: service_completed_successfully }
+      heimdall-wallet: { condition: service_healthy }
+    volumes: *heimdall-vol
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1500/.well-known/did.json"]
+      interval: 5s
+      retries: 40
+
+  # ── Provider ────────────────────────────────────────────────────────────────
+  provider-db:
+    image: postgres:16-alpine
+    env_file: [./env/provider.db.env]
+    healthcheck: *pg-health
+
+  provider-redis:
+    # Redis with RedisJSON: the published agents need it for repeated dataplane reads.
+    image: ${REDIS_IMAGE:-redis/redis-stack-server:7.4.0-v3}
+    environment:
+      REDIS_ARGS: --requirepass example_provider_redis
+    healthcheck: &redis-health
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_ARGS##* }\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      retries: 30
+
+  provider-vault-init:
+    <<: *vault-init
+    volumes: ["./vault/provider:/seed:ro", "provider-vault:/app/vault"]
+
+  provider-wallet-setup:
+    <<: *fafnir
+    command: ["setup", "--env-file", "/app/static/fafnir/config.yaml"]
+    restart: "no"
+    depends_on: { provider-db: { condition: service_healthy } }
+    volumes: &provider-wallet-vol
+      - ./config/provider-wallet.yaml:/app/static/fafnir/config.yaml:ro
+      - ./vault/provider/db.json.example:/app/vault/secrets/db.json.example:ro
+
+  provider-wallet:
+    <<: *fafnir
+    command: ["start", "--env-file", "/app/static/fafnir/config.yaml"]
+    restart: unless-stopped
+    depends_on: { provider-wallet-setup: { condition: service_completed_successfully } }
+    volumes: *provider-wallet-vol
+    healthcheck: *wallet-health
+
+  provider-setup:
+    <<: *agent
+    command: ["setup", "-e", "/app/config/agent.yaml"]
+    restart: "no"
+    depends_on:
+      provider-db: { condition: service_healthy }
+      provider-redis: { condition: service_healthy }
+      provider-vault-init: { condition: service_completed_successfully }
+    volumes: &provider-vol
+      - ./config/provider.yaml:/app/config/agent.yaml:ro
+      - ./static:/app/static:ro
+      - provider-vault:/app/vault
+
+  provider:
+    <<: *agent
+    command: ["start", "-e", "/app/config/agent.yaml"]
+    restart: unless-stopped
+    ports: ["${PROVIDER_PORT:-1200}:1200"]
+    depends_on:
+      provider-setup: { condition: service_completed_successfully }
+      provider-wallet: { condition: service_healthy }
+      data-service: { condition: service_healthy }
+    volumes: *provider-vol
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1200/.well-known/dspace-version"]
+      interval: 5s
+      retries: 40
+
+  data-service:
+    image: ${PYTHON_IMAGE:-python:3.12-alpine}
+    command: ["python3", "-u", "/srv/data_service.py"]
+    volumes: ["./services/data_service.py:/srv/data_service.py:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      retries: 20
+
+  # ── Consumer ────────────────────────────────────────────────────────────────
+  consumer-db:
+    image: postgres:16-alpine
+    env_file: [./env/consumer.db.env]
+    healthcheck: *pg-health
+
+  consumer-redis:
+    image: ${REDIS_IMAGE:-redis/redis-stack-server:7.4.0-v3}
+    environment:
+      REDIS_ARGS: --requirepass example_consumer_redis
+    healthcheck: *redis-health
+
+  consumer-vault-init:
+    <<: *vault-init
+    volumes: ["./vault/consumer:/seed:ro", "consumer-vault:/app/vault"]
+
+  consumer-wallet-setup:
+    <<: *fafnir
+    command: ["setup", "--env-file", "/app/static/fafnir/config.yaml"]
+    restart: "no"
+    depends_on: { consumer-db: { condition: service_healthy } }
+    volumes: &consumer-wallet-vol
+      - ./config/consumer-wallet.yaml:/app/static/fafnir/config.yaml:ro
+      - ./vault/consumer/db.json.example:/app/vault/secrets/db.json.example:ro
+
+  consumer-wallet:
+    <<: *fafnir
+    command: ["start", "--env-file", "/app/static/fafnir/config.yaml"]
+    restart: unless-stopped
+    depends_on: { consumer-wallet-setup: { condition: service_completed_successfully } }
+    volumes: *consumer-wallet-vol
+    healthcheck: *wallet-health
+
+  consumer-setup:
+    <<: *agent
+    command: ["setup", "-e", "/app/config/agent.yaml"]
+    restart: "no"
+    depends_on:
+      consumer-db: { condition: service_healthy }
+      consumer-redis: { condition: service_healthy }
+      consumer-vault-init: { condition: service_completed_successfully }
+    volumes: &consumer-vol
+      - ./config/consumer.yaml:/app/config/agent.yaml:ro
+      - ./static:/app/static:ro
+      - consumer-vault:/app/vault
+
+  consumer:
+    <<: *agent
+    command: ["start", "-e", "/app/config/agent.yaml"]
+    restart: unless-stopped
+    ports: ["${CONSUMER_PORT:-1100}:1100"]
+    depends_on:
+      consumer-setup: { condition: service_completed_successfully }
+      consumer-wallet: { condition: service_healthy }
+    volumes: *consumer-vol
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1100/.well-known/dspace-version"]
+      interval: 5s
+      retries: 40
+
+  # ── MCP mediator ────────────────────────────────────────────────────────────
+  mcp-dsagent:
+    build: { context: ../.., target: server }
+    image: mcp-dsagent:example
+    restart: unless-stopped
+    ports: ["${MCP_PORT:-8090}:8090"]
+    depends_on:
+      consumer: { condition: service_healthy }
+      provider: { condition: service_healthy }
+    environment:
+      MCPDS_CONNECTOR_BASE_URL: http://consumer:1100
+      MCPDS_CONNECTOR_PEERS: '[{"alias":"weather-provider","url":"http://provider:1200","description":"Example provider publishing daily weather for Madrid"}]'
+      MCPDS_CONNECTOR_DATAPLANE_ALLOWED_HOSTS: consumer,provider
+      MCPDS_SERVER_HTTP_AUTH_TOKENS: ${MCPDS_TOKEN:-dataspace-example-token}
+      MCPDS_ADMIN_TOKEN: ${MCPDS_ADMIN_TOKEN:-dataspace-example-admin}
+      MCPDS_TELEMETRY_LOG_LEVEL: ${MCPDS_LOG_LEVEL:-info}
+      # Rendering hint for the weather dataset (the ds-agent catalog does not keep eunomia:visualization yet).
+      MCPDS_TOOLS_VISUALIZATIONS: >-
+        [{"dataset_id":"urn:dataset:madrid-daily-weather","chart":"line","x":"date",
+        "y":["temperature_c","temperature_max_c","temperature_min_c"],"unit":"°C","title":"Madrid daily temperature",
+        "labels":{"temperature_c":"Mean","temperature_max_c":"Max","temperature_min_c":"Min"}}]
+    volumes: ["mcp-data:/var/lib/mcp-dsagent"]
+
+volumes:
+  heimdall-vault:
+  provider-vault:
+  consumer-vault:
+  mcp-data:

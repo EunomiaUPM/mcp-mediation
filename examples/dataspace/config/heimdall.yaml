@@ -1,0 +1,54 @@
+# Heimdall authority of the example dataspace: issues DataSpaceParticipant credentials (OID4VCI).
+http_host: &http_host
+  protocol: 'http'
+  url: 'heimdall'
+  port: '1500'
+  internal_port: null
+
+# heimdall:latest still reads the *_config keys; newer builds read hosts, connection, db and api.
+hosts_config: &hosts
+  http: *http_host
+  grpc: null
+  graphql: null
+hosts: *hosts
+
+connection_config: &connection
+  is_prod: false
+  is_vault_real: false
+  has_proxy: false
+  has_tls_proxy: false
+connection: *connection
+
+db_config: &db
+  db_type: Postgres
+  url: 'heimdall-db'
+  port: '5432'
+db: *db
+
+wallet_config:
+  wallet: Fafnir
+  api:
+    http:
+      protocol: 'http'
+      url: 'heimdall-wallet'
+      port: '7001'
+    grpc: null
+    graphql: null
+
+did_config:
+  type: Jwk
+
+role: DataSpaceAuthority
+
+api_config: &api
+  version: 'v1'
+  openapi_path: '/app/static/specs/openapi/openapi.json'
+api: *api
+
+issue_config:
+
+oid4vp_service: V1_0
+verify_req_config:
+  is_cert_allowed: true
+  auto_approve_cert: true
+  vcs_requested: []

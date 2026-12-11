@@ -107,6 +107,16 @@ tasks:
     desc: Stop the Docker stack.
     cmds: ["docker compose -f deploy/docker/docker-compose.yaml down"]
 
+  example:up:
+    desc: Start the example dataspace (Heimdall, provider, consumer, mock data service, mcp-dsagent) and onboard it.
+    dir: examples/dataspace
+    cmds: ["docker compose up -d --build", "./onboard.sh"]
+
+  example:down:
+    desc: Stop the example dataspace and delete its volumes.
+    dir: examples/dataspace
+    cmds: ["docker compose down -v"]
+
   onboard:dev:
     desc: Onboard dev consumer (1100) and provider (1200) with the Heimdall authority (needs ds-protocol running).
     dir: ../ds-protocol
