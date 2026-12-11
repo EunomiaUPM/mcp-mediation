@@ -1,0 +1,57 @@
+# On a v* tag: builds the Claude Desktop extension (.mcpb, universal macOS binary) and attaches it, with the
+# manual and the design document, to the GitHub release. Container images come from containers.yaml.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Extension version (semver, without v), e.g. 0.3.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  mcpb:
+    name: Claude Desktop extension
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: gui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: gui/pnpm-lock.yaml
+
+      - name: Build bin/mcp-dsagent.mcpb
+        run: make mcpb MCPB_VERSION="${VERSION#v}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp-dsagent-mcpb
+          path: bin/mcp-dsagent.mcpb
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            bin/mcp-dsagent.mcpb docs/manual/manual.pdf docs/mcp-dsagent-diseno.pdf
