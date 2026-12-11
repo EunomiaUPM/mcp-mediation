@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/dist/mcpb-manifest.schema.json",
+  "manifest_version": "0.3",
+  "name": "mcp-dsagent",
+  "display_name": "Eunomia Dataspace (ds-agent)",
+  "version": "__VERSION__",
+  "description": "Discover, contract and read dataspace data through your Eunomia ds-agent consumer.",
+  "long_description": "Lets Claude list providers and datasets, negotiate contracts and read data through the dataplane of a Eunomia ds-agent consumer. Data is shown as an interactive table and chart (MCP Apps), following the provider's visualization hints when it publishes them. Every call is validated and audited locally; the dataplane pull token never reaches Claude. The consumer ds-agent must be running and onboarded with the providers you want to use.",
+  "author": { "name": "Eunomia UPM", "url": "https://github.com/EunomiaUPM" },
+  "icon": "icon.png",
+  "keywords": ["dataspace", "dsp", "eunomia", "ds-agent", "data"],
+  "license": "Apache-2.0",
+  "compatibility": { "platforms": ["darwin"] },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/mcp-dsagent",
+    "mcp_config": {
+      "command": "${__dirname}/server/mcp-dsagent",
+      "args": ["serve", "--transport", "stdio"],
+      "env": {
+        "MCPDS_CONFIG": "${user_config.config_file}",
+        "MCPDS_CONNECTOR_BASE_URL": "${user_config.base_url}",
+        "MCPDS_CONNECTOR_AUTH_MODE": "${user_config.auth_mode}",
+        "MCPDS_CONNECTOR_AUTH_TOKEN": "${user_config.connector_token}",
+        "MCPDS_CONNECTOR_PEERS": "${user_config.providers}",
+        "MCPDS_STORE_DSN": "file:${HOME}/Library/Application Support/mcp-dsagent/mcp-dsagent.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)",
+        "MCPDS_ADMIN_ENABLED": "${user_config.console}",
+        "MCPDS_ADMIN_ADDR": "127.0.0.1:${user_config.console_port}"
+      }
+    }
+  },
+  "tools": __TOOLS__,
+  "user_config": {
+    "base_url": {
+      "type": "string",
+      "title": "ds-agent consumer URL",
+      "description": "Base URL of your consumer ds-agent.",
+      "default": "http://127.0.0.1:1100",
+      "required": true
+    },
+    "providers": {
+      "type": "string",
+      "title": "Providers",
+      "description": "Providers to name, as alias=url separated by commas (provider-a=http://127.0.0.1:1200, other=https://…). Providers already onboarded in your ds-agent are added automatically; leave empty to use only those.",
+      "default": "provider-a=http://127.0.0.1:1200"
+    },
+    "auth_mode": {
+      "type": "string",
+      "title": "Connector authentication",
+      "description": "none (ds-agent with static OAuth provider) or static (bearer token below).",
+      "default": "none"
+    },
+    "connector_token": {
+      "type": "string",
+      "title": "Connector token",
+      "description": "Bearer token for the ds-agent API when authentication is static.",
+      "default": "",
+      "sensitive": true
+    },
+    "console": {
+      "type": "boolean",
+      "title": "Web console",
+      "description": "Serve the audit console and metrics at http://127.0.0.1:<port>/ui/.",
+      "default": false
+    },
+    "console_port": {
+      "type": "number",
+      "title": "Console port",
+      "description": "Local port of the web console.",
+      "default": 9465,
+      "min": 1024,
+      "max": 65535
+    },
+    "config_file": {
+      "type": "file",
+      "title": "Advanced: config.yaml",
+      "description": "Optional mcp-dsagent config file for everything else (OIDC, providers with descriptions, limits). The fields above take precedence: empty Providers to use the providers of this file.",
+      "default": ""
+    }
+  }
+}
