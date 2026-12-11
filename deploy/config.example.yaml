@@ -1,0 +1,148 @@
+# mcp-dsagent configuration. Every key can be overridden by env: MCPDS_<PATH_WITH_UNDERSCORES>
+# e.g. connector.auth.token -> MCPDS_CONNECTOR_AUTH_TOKEN
+
+server:
+  name: mcp-dsagent
+  transport: stdio                # stdio | http
+  shutdown_timeout: 10s
+  http:
+    addr: 127.0.0.1:8090
+    path: /mcp
+    allowed_origins: []
+    max_body_bytes: 1048576
+    auth:
+      mode: bearer                # bearer | jwt | none (none requires insecure: true)
+      tokens: []                  # MCPDS_SERVER_HTTP_AUTH_TOKENS="t1,t2"
+      jwks_url: ""
+      issuer: ""
+      audience: ""
+    insecure: false
+
+connector:
+  base_url: http://127.0.0.1:1100 # consumer ds-agent
+  api_version: v1
+  auth:
+    mode: none                    # none (ds-agent oauth.provider=static) | static | oidc
+    header: Authorization         # or x-eunomia-user-token
+    scheme: Bearer                # prefix; empty for raw header value
+    token: ""                     # static mode; prefer MCPDS_CONNECTOR_AUTH_TOKEN
+    token_file: ""
+    oidc:
+      token_url: http://127.0.0.1:8080/realms/eunomia/protocol/openid-connect/token
+      grant: client_credentials   # client_credentials | password
+      client_id: eunomia-cli
+      client_secret: ""
+      client_secret_file: ""
+      username: ""
+      password: ""
+      password_file: ""
+      scopes: []
+      refresh_skew: 30s
+  tls:
+    ca_file: ""
+    insecure_skip_verify: false
+  timeouts:
+    connect: 3s
+    request: 15s
+    dataplane: 60s
+  retries:
+    max_attempts: 3
+    initial_backoff: 200ms
+  breaker:
+    failures: 5
+    window: 30s
+    open_for: 20s
+  dataplane_allowed_hosts: []     # extra hosts allowed for ingress_url besides base_url host
+  peers:
+    - alias: provider-a
+      did: ""                                          # empty: read from <url>/.well-known/did.json at startup
+      url: http://127.0.0.1:1200                        # provider base URL
+      dsp_address: ""                                  # empty: <url>/dsp/current (checked via /.well-known/dspace-version)
+      description: Dev provider (task deployment:dev:provider)
+  probe:
+    interval: 15s
+    interval_when_down: 5s
+    failures_to_down: 3
+    degraded_latency: 2s
+
+catalog:
+  cache_ttl: 60s
+  max_limit: 50
+  include_raw_offers: false
+
+negotiation:
+  auto_verify: true               # DSP 8.3 consumer acknowledgement of an AGREED contract
+  initiator: mcp                  # stored as eunomia:agent in the process properties (mcp | human)
+  max_wait: 120s
+  poll_initial: 250ms
+  poll_max: 2s
+
+transfer:
+  format: http+pull
+  use_bff_rpc: false
+  max_wait: 60s
+
+orchestration:
+  auto_contract: true             # query_data_service negotiates and starts the transfer when needed
+  max_wait: 90s                   # total wait of one query_data_service for contract + transfer
+
+tools:
+  schema_version: 1.4.0
+  # MCP Apps: hosts that render apps (Claude, ChatGPT, VS Code) show query_data_service results as a table
+  # and chart; other clients keep getting the plain result.
+  apps: true
+  # Local rendering hints by dataset; they win over the provider's eunomia:visualization.
+  visualizations: []
+  #  - dataset_id: urn:dataset:48a4ce0e-c401-44d0-b603-2839036a4773
+  #    chart: line            # table | bar | line | scatter
+  #    x: date
+  #    y: [temperature, rain]
+  #    unit: "°C"
+  #    labels: {temperature: Temperatura, rain: Lluvia}
+  max_result_bytes: 65536
+  default_timeout: 150s
+  rate_limit:
+    global_rps: 10
+    burst: 20
+  enabled:
+    connector_status: true
+    list_providers: true
+    list_datasets: true
+    get_dataset_metadata: true
+    negotiate_access: true
+    get_negotiation: true
+    list_agreements: true
+    start_transfer: true
+    get_transfer: true
+    query_data_service: true
+    stop_transfer: true
+
+store:
+  driver: sqlite                  # sqlite | postgres
+  dsn: file:mcp-dsagent.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)
+  record_args: redacted           # full | redacted | hash_only
+  probe_sample: 5m
+  retention:
+    invocations_days: 30
+    state_days: 90
+
+admin:
+  enabled: true
+  addr: 127.0.0.1:9464
+  token: ""
+  public_probes: true
+
+telemetry:
+  log:
+    level: info                   # debug | info | warn | error
+    format: json                  # json | text
+    output: stderr                # stderr | <file path>; never stdout with stdio transport
+  traces:
+    enabled: false                # OTEL_EXPORTER_OTLP_ENDPOINT also enables
+    sample_ratio: 1.0
+  metrics:
+    otlp: false
+    prometheus: true
+
+startup:
+  require_connector: false
