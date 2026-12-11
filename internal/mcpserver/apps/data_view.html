@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataspace data</title>
+<!-- MCP Apps view (SEP-1865, spec 2026-01-26) for query_data_service. Self-contained: the default app CSP
+     allows inline script and style only. Provider data is untrusted and only ever written with textContent. -->
+<style>
+  :root {
+    --e-primary: 45 59 152;
+    --e-surface: 255 255 255;
+    --e-sunken: 244 246 251;
+    --e-line: 205 211 224;
+    --e-text: 17 16 30;
+    --e-muted: 92 98 122;
+    --e-ok: 22 128 84;
+    --e-warn: 176 112 0;
+    --e-bad: 190 40 50;
+    --bg: var(--color-background-primary, rgb(var(--e-surface)));
+    --bg-2: var(--color-background-secondary, rgb(var(--e-sunken)));
+    --fg: var(--color-text-primary, rgb(var(--e-text)));
+    --fg-2: var(--color-text-secondary, rgb(var(--e-muted)));
+    --border: var(--color-border-primary, rgb(var(--e-line)));
+    --radius: var(--border-radius-md, 6px);
+    --font: var(--font-sans, "Source Sans 3", "Source Sans Pro", system-ui, -apple-system, "Segoe UI", sans-serif);
+    --mono: var(--font-mono, "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace);
+    color-scheme: light;
+  }
+  :root.dark {
+    --e-primary: 114 155 232;
+    --e-surface: 20 20 42;
+    --e-sunken: 28 28 56;
+    --e-line: 44 44 74;
+    --e-text: 241 241 246;
+    --e-muted: 160 164 190;
+    --e-ok: 74 196 140;
+    --e-warn: 230 170 60;
+    --e-bad: 240 110 110;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font: 14px/1.45 var(--font); color: var(--fg); }
+  .card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 14px 8px; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; line-height: 1.3; word-break: break-word; }
+  .sub { color: var(--fg-2); font-size: 12px; margin-top: 2px; word-break: break-all; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bg-2); color: var(--fg-2);
+    border: 1px solid var(--border); white-space: nowrap; }
+  .chip.ok { color: rgb(var(--e-ok)); border-color: rgb(var(--e-ok) / .35); background: rgb(var(--e-ok) / .08); }
+  .chip.warn { color: rgb(var(--e-warn)); border-color: rgb(var(--e-warn) / .35); background: rgb(var(--e-warn) / .08); }
+  .chip.bad { color: rgb(var(--e-bad)); border-color: rgb(var(--e-bad) / .35); background: rgb(var(--e-bad) / .08); }
+  .chip.brand { color: rgb(var(--e-primary)); border-color: rgb(var(--e-primary) / .35); background: rgb(var(--e-primary) / .08); }
+  nav { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+  nav button { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--fg-2);
+    font: inherit; font-size: 13px; padding: 6px 8px; cursor: pointer; }
+  nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: rgb(var(--e-primary)); font-weight: 600; }
+  main { padding: 12px 14px; }
+  footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border);
+    background: var(--bg-2); }
+  footer .grow { flex: 1; }
+  .btn { appearance: none; font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
+  .btn:hover:not(:disabled) { border-color: rgb(var(--e-primary)); }
+  .btn.primary { background: rgb(var(--e-primary)); border-color: rgb(var(--e-primary)); color: #fff; }
+  .btn.danger { color: rgb(var(--e-bad)); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .icon { background: none; border: 0; color: var(--fg-2); cursor: pointer; font-size: 16px; padding: 2px 4px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  input[type="search"] { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--fg); min-width: 0; flex: 1; max-width: 260px; }
+  .muted { color: var(--fg-2); font-size: 12px; }
+  .scroll { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--bg-2); font-size: 12px; font-weight: 600; color: var(--fg-2);
+    cursor: pointer; user-select: none; white-space: nowrap; }
+  th[aria-sort="ascending"]::after { content: " ▲"; font-size: 9px; }
+  th[aria-sort="descending"]::after { content: " ▼"; font-size: 9px; }
+  td { max-width: 360px; overflow-wrap: anywhere; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.json { font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+  tr:last-child td { border-bottom: 0; }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 8px; }
+  ol.steps { margin: 0; padding-left: 20px; }
+  ol.steps li { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 13px; }
+  dt { color: var(--fg-2); }
+  dd { margin: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
+    max-height: 420px; overflow: auto; background: var(--bg-2); padding: 8px; border-radius: 4px; }
+  .notice { padding: 10px 12px; border-radius: 4px; background: var(--bg-2); border: 1px solid var(--border); font-size: 13px; }
+  .notice.bad { border-color: rgb(var(--e-bad) / .4); }
+  .choices { display: grid; gap: 8px; margin-top: 10px; }
+  .choice { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 4px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--fg-2); font-size: 11px; font-family: var(--font); }
+  svg .grid { stroke: var(--border); stroke-width: 1; }
+  svg .axis { stroke: var(--fg-2); stroke-width: 1; opacity: .6; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--fg-2); }
+  .legend .series { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+  .legend .series[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .loading { padding: 18px 14px; color: var(--fg-2); font-size: 13px; }
+  .hint { font-size: 12px; color: var(--fg-2); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="card" id="app"><div class="loading" id="loading">…</div></div>
+<script>
+(() => {
+  "use strict";
+  const PROTOCOL = "2026-01-26";
+  const PAGE = 25;
+  const PALETTE = ["rgb(var(--e-primary))", "#d97706", "#0d9488", "#be185d", "#7c3aed", "#65a30d"];
+
+  const T = {
+    en: {
+      loading: "Waiting for the data…", chart: "Chart", table: "Table", process: "Process", raw: "Raw",
+      rows: (s, t) => t != null && t !== s ? `${s} of ${t} rows` : `${s} rows`, filter: "Filter rows",
+      more: "Load all rows", stop: "Close transfer", stopped: "Transfer closed", retry: "Try again",
+      fullscreen: "Expand", inline: "Shrink", read: "Read", page: (a, b) => `Page ${a} of ${b}`,
+      prev: "Previous", next: "Next", noRows: "No rows match.", provider: "suggested by the provider",
+      config: "suggested by this server", inferred: "chosen from the columns", noChart:
+      "No numeric columns to plot; the table shows everything.", choose: "This dataset has several readable distributions. Pick one:",
+      pending: "Waiting for the provider", error: "The request failed", cancelled: "The call was cancelled.",
+      negotiation: "Negotiation", agreement: "Agreement", transfer: "Transfer", steps: "Steps", sum: "sum",
+      http: "HTTP", text: "The provider answered with non-tabular content:", busy: "Working…", toggle: "Show or hide this series",
+      ctxMore: (n, id) => `The user loaded ${n} rows of transfer ${id} in the data view.`,
+      ctxStop: (id, st) => `The user closed transfer ${id} from the data view (state ${st}).`,
+      ctxPick: (id) => `The user chose distribution ${id} in the data view.`,
+    },
+    es: {
+      loading: "Esperando los datos…", chart: "Gráfico", table: "Tabla", process: "Proceso", raw: "Bruto",
+      rows: (s, t) => t != null && t !== s ? `${s} de ${t} filas` : `${s} filas`, filter: "Filtrar filas",
+      more: "Cargar todas las filas", stop: "Cerrar transferencia", stopped: "Transferencia cerrada", retry: "Reintentar",
+      fullscreen: "Ampliar", inline: "Reducir", read: "Leer", page: (a, b) => `Página ${a} de ${b}`,
+      prev: "Anterior", next: "Siguiente", noRows: "Ninguna fila coincide.", provider: "sugerido por el proveedor",
+      config: "sugerido por este servidor", inferred: "elegido a partir de las columnas", noChart:
+      "No hay columnas numéricas que dibujar; la tabla lo muestra todo.", choose: "Este dataset tiene varias distribuciones legibles. Elige una:",
+      pending: "Esperando al proveedor", error: "La petición falló", cancelled: "La llamada se canceló.",
+      negotiation: "Negociación", agreement: "Acuerdo", transfer: "Transferencia", steps: "Pasos", sum: "suma",
+      http: "HTTP", text: "El proveedor respondió con contenido no tabular:", busy: "Trabajando…", toggle: "Mostrar u ocultar esta serie",
+      ctxMore: (n, id) => `The user loaded ${n} rows of transfer ${id} in the data view.`,
+      ctxStop: (id, st) => `The user closed transfer ${id} from the data view (state ${st}).`,
+      ctxPick: (id) => `The user chose distribution ${id} in the data view.`,
+    },
+  };
+
+  const S = {
+    t: T.en, locale: undefined, input: {}, result: null, out: null, tab: null, sort: null, filter: "", page: 0,
+    busy: false, stopped: null, host: {}, modes: [], mode: "inline", cancelled: false, hidden: null,
+  };
+
+  // ---- JSON-RPC over postMessage with the host -------------------------------------------------------------
+  let nextId = 1;
+  const pending = new Map();
+  const send = (msg) => window.parent.postMessage(msg, "*");
+  const request = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    send({ jsonrpc: "2.0", id, method, params });
+  });
+  const notify = (method, params) => send({ jsonrpc: "2.0", method, params });
+  const reply = (id, result) => send({ jsonrpc: "2.0", id, result });
+
+  window.addEventListener("message", (ev) => {
+    if (ev.source !== window.parent) return;
+    const m = ev.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.method === undefined && m.id !== undefined) {
+      const p = pending.get(m.id);
+      if (p) { pending.delete(m.id); m.error ? p.reject(m.error) : p.resolve(m.result); }
+      return;
+    }
+    const params = m.params || {};
+    switch (m.method) {
+      case "ui/notifications/tool-input": S.input = params.arguments || {}; break;
+      case "ui/notifications/tool-input-partial": break;
+      case "ui/notifications/tool-result": setResult(params); break;
+      case "ui/notifications/tool-cancelled": S.cancelled = true; render(); break;
+      case "ui/notifications/host-context-changed": applyContext(params); render(); break;
+      case "ui/resource-teardown": case "ping": if (m.id !== undefined) reply(m.id, {}); break;
+      default:
+        if (m.id !== undefined) send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  function applyContext(ctx) {
+    if (!ctx) return;
+    if (ctx.theme) document.documentElement.classList.toggle("dark", ctx.theme === "dark");
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars) for (const [k, v] of Object.entries(vars)) if (k.startsWith("--") && typeof v === "string") document.documentElement.style.setProperty(k, v);
+    if (ctx.locale) { S.locale = ctx.locale; S.t = String(ctx.locale).toLowerCase().startsWith("es") ? T.es : T.en; }
+    if (ctx.availableDisplayModes) S.modes = ctx.availableDisplayModes;
+    if (ctx.displayMode) S.mode = ctx.displayMode;
+  }
+
+  async function connect() {
+    if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark");
+    if ((navigator.language || "").toLowerCase().startsWith("es")) S.t = T.es;
+    document.getElementById("loading").textContent = S.t.loading;
+    try {
+      const info = { name: "mcp-dsagent data view", version: "1.0.0" };
+      const res = await request("ui/initialize", {
+        protocolVersion: PROTOCOL, appInfo: info, clientInfo: info, capabilities: {},
+        appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+      });
+      S.host = (res && res.hostCapabilities) || {};
+      applyContext(res && res.hostContext);
+    } catch (_) { /* a host without handshake still sends the result */ }
+    notify("ui/notifications/initialized", {});
+    render();
+  }
+
+  // ---- Tool results -----------------------------------------------------------------------------------------
+  function parseResult(res) {
+    if (!res) return null;
+    let out = res.structuredContent;
+    if (!out && Array.isArray(res.content)) {
+      const text = res.content.find((c) => c && c.type === "text");
+      if (text) { try { out = JSON.parse(text.text); } catch (_) { out = { error: { message: text.text } }; } }
+    }
+    return out || null;
+  }
+
+  function setResult(res) {
+    S.result = res; S.out = parseResult(res); S.cancelled = false;
+    S.sort = null; S.filter = ""; S.page = 0; S.tab = null; S.hidden = null;
+    if (S.out && S.out.status && S.out.status !== "ok" && S.out.status !== "data_service_error") S.stopped = null;
+    render();
+  }
+
+  const canCall = () => !!S.host.serverTools;
+
+  async function callTool(name, args, after) {
+    if (S.busy) return;
+    S.busy = true; render();
+    try {
+      const res = await request("tools/call", { name, arguments: args });
+      if (name === "query_data_service") { S.input = args; setResult(res); }
+      if (after) after(res);
+    } catch (e) {
+      S.out = { error: { code: "host_error", message: (e && e.message) || String(e) } };
+    } finally { S.busy = false; render(); }
+  }
+
+  function tellModel(text) {
+    request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+  }
+
+  // ---- Rows and columns -------------------------------------------------------------------------------------
+  function rowsOf(data, viz) {
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === "object") {
+      const keys = [viz && viz.rows, "records", "items", "features", "data", "results", "@graph", "rows"].filter(Boolean);
+      for (const k of keys) if (Array.isArray(data[k])) return data[k];
+      return [data];
+    }
+    return null;
+  }
+
+  function flatten(row) {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) return { value: row };
+    const src = row.type === "Feature" && row.properties ? { ...row.properties, geometry: row.geometry && row.geometry.type } : row;
+    const out = {};
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        for (const [k2, v2] of Object.entries(v)) out[`${k}.${k2}`] = v2;
+      } else out[k] = v;
+    }
+    return out;
+  }
+
+  const isIdLike = (c) => /^(id|_id|@id|uuid|key)$/i.test(c) || /(_id|Id|ID)$/.test(c);
+  const asNumber = (v) => typeof v === "number" ? v : (typeof v === "string" && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(v.trim()) ? Number(v) : NaN);
+  const asDate = (v) => typeof v === "string" && /^\d{4}-\d{2}(-\d{2})?([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(v.trim()) ? Date.parse(v) : NaN;
+
+  function analyse(out) {
+    const viz = out.visualization || null;
+    const raw = rowsOf(out.data, viz);
+    if (!raw) return null;
+    const rows = raw.map(flatten);
+    const seen = new Set(); let cols = [];
+    for (const r of rows.slice(0, 200)) for (const k of Object.keys(r)) if (!seen.has(k) && seen.size < 60) { seen.add(k); cols.push(k); }
+    if (viz && viz.columns) { const pick = viz.columns.filter((c) => seen.has(c)); if (pick.length) cols = pick; }
+    const types = {};
+    for (const c of cols) {
+      let n = 0, num = 0, date = 0;
+      for (const r of rows) {
+        const v = r[c];
+        if (v === null || v === undefined || v === "") continue;
+        n++;
+        if (!Number.isNaN(asNumber(v))) num++;
+        else if (!Number.isNaN(asDate(v))) date++;
+      }
+      types[c] = n === 0 ? "empty" : num / n >= 0.8 ? "number" : date / n >= 0.8 ? "date" : "text";
+    }
+    return { rows, cols, types, viz };
+  }
+
+  function chartPlan(a) {
+    const viz = a.viz;
+    if (viz && viz.chart === "table") return null;
+    const has = (c) => a.cols.includes(c) || (a.rows[0] && c in a.rows[0]);
+    if (viz && viz.chart && viz.x && viz.y && viz.y.length && has(viz.x) && viz.y.every(has)) {
+      return { kind: viz.chart, x: viz.x, y: viz.y, source: viz.source || "provider" };
+    }
+    const nums = a.cols.filter((c) => a.types[c] === "number" && !isIdLike(c));
+    const y = (viz && viz.y && viz.y.filter(has).length ? viz.y.filter(has) : nums).slice(0, 4);
+    if (!y.length) return null;
+    const src = viz && (viz.y || viz.x) ? (viz.source || "provider") : "inferred";
+    const x = viz && viz.x && has(viz.x) ? viz.x : null;
+    const dateCol = x || a.cols.find((c) => a.types[c] === "date");
+    if (dateCol && a.types[dateCol] === "date") return { kind: (viz && viz.chart) || "line", x: dateCol, y, source: src };
+    const cat = x || a.cols.find((c) => a.types[c] === "text" && !isIdLike(c) && distinct(a.rows, c) <= 40);
+    if (cat && a.types[cat] !== "number") return { kind: (viz && viz.chart) || "bar", x: cat, y, source: src };
+    const numX = x || nums.find((c) => !y.includes(c));
+    if (numX) return { kind: (viz && viz.chart) || "scatter", x: numX, y: y.filter((c) => c !== numX), source: src };
+    return null;
+  }
+
+  function distinct(rows, c) { const s = new Set(); for (const r of rows) { s.add(String(r[c])); if (s.size > 40) break; } return s.size; }
+
+  // ---- Formatting -------------------------------------------------------------------------------------------
+  function fmtNum(v) {
+    const n = asNumber(v);
+    if (Number.isNaN(n)) return String(v);
+    const big = Math.abs(n) >= 1e6;
+    return new Intl.NumberFormat(S.locale, { maximumFractionDigits: big ? 1 : 2, notation: big ? "compact" : "standard" }).format(n);
+  }
+  function fmtCell(v) {
+    if (v === null || v === undefined) return "";
+    if (typeof v === "object") { const s = JSON.stringify(v); return s.length > 160 ? s.slice(0, 157) + "…" : s; }
+    return String(v);
+  }
+  const label = (c, viz) => (viz && viz.labels && viz.labels[c]) || c;
+  const short = (id) => id && id.length > 28 ? id.slice(0, 14) + "…" + id.slice(-8) : id;
+
+  // ---- DOM helpers ------------------------------------------------------------------------------------------
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "class") el.className = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    return el;
+  }
+  const NS = "http://www.w3.org/2000/svg";
+  function s(tag, attrs, text) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  // ---- Views ------------------------------------------------------------------------------------------------
+  function render() {
+    const app = document.getElementById("app");
+    app.replaceChildren();
+    const t = S.t, out = S.out;
+    if (S.cancelled) { app.append(h("div", { class: "loading" }, t.cancelled)); return sizeChanged(); }
+    if (!out) { app.append(h("div", { class: "loading" }, S.busy ? t.busy : t.loading)); return sizeChanged(); }
+    const parts = out.error ? errorView(out) : out.status === "choose_distribution" ? chooseView(out)
+      : out.status === "pending" ? pendingView(out) : dataView(out);
+    app.append(...parts.filter(Boolean));
+    sizeChanged();
+  }
+
+  function head(title, sub, extra) {
+    const expand = S.modes.includes("fullscreen") ? h("button", {
+      class: "icon", title: S.mode === "fullscreen" ? S.t.inline : S.t.fullscreen,
+      onclick: () => request("ui/request-display-mode", { mode: S.mode === "fullscreen" ? "inline" : "fullscreen" })
+        .then((r) => { S.mode = (r && r.mode) || S.mode; render(); }).catch(() => {}),
+    }, S.mode === "fullscreen" ? "⤡" : "⤢") : null;
+    return h("header", {}, h("div", {}, h("h1", {}, title), sub ? h("div", { class: "sub" }, sub) : null), h("div", {}, extra, expand));
+  }
+
+  function errorView(out) {
+    const e = out.error || {}, t = S.t;
+    const d = e.details || {};
+    return [
+      head(t.error, e.code),
+      h("main", {},
+        h("div", { class: "notice bad" }, e.message || ""),
+        e.hint ? h("div", { class: "hint" }, e.hint) : null,
+        Array.isArray(d.steps) && d.steps.length ? h("div", { style: "margin-top:10px" }, h("div", { class: "muted" }, t.steps),
+          h("ol", { class: "steps" }, d.steps.map((x) => h("li", {}, x)))) : null),
+      canCall() && e.retryable ? h("footer", {}, h("span", { class: "grow" }),
+        h("button", { class: "btn primary", disabled: S.busy, onclick: () => callTool("query_data_service", S.input) }, t.retry)) : null,
+    ];
+  }
+
+  function chooseView(out) {
+    const t = S.t;
+    return [
+      head(S.input.dataset_id ? short(S.input.dataset_id) : t.choose, null),
+      h("main", {}, h("div", {}, t.choose), h("div", { class: "choices" }, (out.distributions || []).map((d) =>
+        h("div", { class: "choice" },
+          h("div", {}, h("div", {}, d.title || d.id), h("div", { class: "sub" }, `${d.format || ""} · ${d.id}`)),
+          canCall() ? h("button", { class: "btn primary", disabled: S.busy, onclick: () => callTool("query_data_service",
+            { ...S.input, distribution_id: d.id }, () => tellModel(t.ctxPick(d.id))) }, t.read) : null)))),
+    ];
+  }
+
+  function pendingView(out) {
+    const t = S.t;
+    return [
+      head(t.pending, S.input.dataset_id || out.transfer_id),
+      h("div", { class: "chips" }, h("span", { class: "chip warn" }, "pending")),
+      h("main", {}, h("div", { class: "notice" }, out.reason || ""), processView(out)),
+      canCall() ? h("footer", {}, h("span", { class: "grow" }),
+        h("button", { class: "btn primary", disabled: S.busy, onclick: () => callTool("query_data_service", S.input) }, t.retry)) : null,
+    ];
+  }
+
+  function dataView(out) {
+    const t = S.t;
+    const a = out.data !== undefined ? analyse(out) : null;
+    const viz = out.visualization || null;
+    const plan = a ? chartPlan(a) : null;
+    const tabs = [];
+    if (plan) tabs.push(["chart", t.chart]);
+    if (a) tabs.push(["table", t.table]);
+    if (!a) tabs.push(["raw", t.raw]);
+    tabs.push(["process", t.process]);
+    if (!S.tab || !tabs.some(([k]) => k === S.tab)) S.tab = tabs[0][0];
+
+    const shown = out.rows_returned != null ? out.rows_returned : (a ? a.rows.length : null);
+    const chips = [];
+    if (shown != null) chips.push(h("span", { class: "chip brand" }, t.rows(shown, out.row_count)));
+    if (out.http_status) chips.push(h("span", { class: "chip " + (out.status === "ok" ? "ok" : "bad") }, `${t.http} ${out.http_status}`));
+    if (out.content_type) chips.push(h("span", { class: "chip" }, out.content_type.split(";")[0]));
+    if (out.bytes) chips.push(h("span", { class: "chip" }, `${(out.bytes / 1024).toFixed(1)} KB`));
+    if (S.stopped) chips.push(h("span", { class: "chip warn" }, `${t.stopped} · ${S.stopped}`));
+
+    let body;
+    if (S.tab === "chart") body = chartView(a, plan);
+    else if (S.tab === "table") body = tableView(a);
+    else if (S.tab === "raw") body = rawView(out);
+    else body = processView(out);
+
+    const title = (viz && viz.title) || (S.input.dataset_id ? short(S.input.dataset_id) : short(out.transfer_id) || "Data");
+    const sub = [S.input.provider, S.input.path ? "/" + S.input.path : null].filter(Boolean).join(" · ");
+    const more = canCall() && out.transfer_id && !S.stopped && out.row_count != null && shown != null && shown < out.row_count;
+    return [
+      head(title, sub || null),
+      h("div", { class: "chips" }, chips),
+      h("nav", { role: "tablist" }, tabs.map(([k, l]) => h("button", { role: "tab", "aria-selected": String(S.tab === k), onclick: () => { S.tab = k; render(); } }, l))),
+      h("main", {}, body),
+      canCall() && out.transfer_id && (more || !S.stopped) ? h("footer", {},
+        S.busy ? h("span", { class: "muted" }, t.busy) : null,
+        h("span", { class: "grow" }),
+        more ? h("button", { class: "btn", disabled: S.busy, onclick: () => {
+          // dataset_id lets the server open a new transfer if this one has been closed meanwhile.
+          const args = { transfer_id: out.transfer_id, max_rows: Math.min(out.row_count, 1000) };
+          for (const k of ["dataset_id", "provider", "path", "params"]) if (S.input[k]) args[k] = S.input[k];
+          callTool("query_data_service", args, (r) => { const o = parseResult(r); if (o && o.rows_returned) tellModel(t.ctxMore(o.rows_returned, out.transfer_id)); });
+        } }, t.more) : null,
+        !S.stopped ? h("button", { class: "btn danger", disabled: S.busy, onclick: () => callTool("stop_transfer", { transfer_id: out.transfer_id }, (r) => {
+          const o = parseResult(r);
+          if (o && o.state) { S.stopped = o.state; tellModel(t.ctxStop(out.transfer_id, o.state)); }
+        }) }, t.stop) : null) : null,
+    ];
+  }
+
+  function processView(out) {
+    const t = S.t;
+    const ids = [[t.negotiation, out.negotiation_id], [t.agreement, out.agreement_id], [t.transfer, out.transfer_id]].filter(([, v]) => v);
+    return h("div", {},
+      ids.length ? h("dl", {}, ids.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : null,
+      out.steps && out.steps.length ? h("div", {}, h("div", { class: "muted" }, t.steps), h("ol", { class: "steps" }, out.steps.map((x) => h("li", {}, x)))) : null);
+  }
+
+  function rawView(out) {
+    const t = S.t;
+    const text = out.text !== undefined ? out.text : JSON.stringify(out.data, null, 2);
+    return h("div", {}, h("div", { class: "muted", style: "margin-bottom:6px" }, t.text), h("pre", {}, text || ""));
+  }
+
+  function tableView(a) {
+    const t = S.t;
+    const q = S.filter.trim().toLowerCase();
+    let rows = q ? a.rows.filter((r) => a.cols.some((c) => fmtCell(r[c]).toLowerCase().includes(q))) : a.rows.slice();
+    if (S.sort) {
+      const { col, dir } = S.sort, num = a.types[col] === "number", date = a.types[col] === "date";
+      rows.sort((x, y) => {
+        const u = x[col], v = y[col];
+        const c = num ? (asNumber(u) || 0) - (asNumber(v) || 0) : date ? (asDate(u) || 0) - (asDate(v) || 0)
+          : fmtCell(u).localeCompare(fmtCell(v), S.locale, { numeric: true });
+        return dir * c;
+      });
+    }
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+    S.page = Math.min(S.page, pages - 1);
+    const slice = rows.slice(S.page * PAGE, S.page * PAGE + PAGE);
+    const search = h("input", { type: "search", placeholder: t.filter, value: S.filter, "aria-label": t.filter });
+    search.addEventListener("input", () => { S.filter = search.value; S.page = 0; const pos = search.selectionStart; render();
+      const again = document.querySelector('input[type="search"]'); if (again) { again.focus(); again.setSelectionRange(pos, pos); } });
+    const th = (c) => h("th", {
+      class: a.types[c] === "number" ? "num" : null,
+      "aria-sort": S.sort && S.sort.col === c ? (S.sort.dir > 0 ? "ascending" : "descending") : null,
+      onclick: () => { S.sort = S.sort && S.sort.col === c ? { col: c, dir: -S.sort.dir } : { col: c, dir: 1 }; render(); },
+    }, label(c, a.viz));
+    const td = (r, c) => {
+      const v = r[c];
+      const cls = a.types[c] === "number" ? "num" : (v && typeof v === "object" ? "json" : null);
+      return h("td", { class: cls }, a.types[c] === "number" && !isIdLike(c) && v !== "" && v != null ? fmtNum(v) : fmtCell(v));
+    };
+    return h("div", {},
+      h("div", { class: "toolbar" }, search, h("span", { class: "muted" }, t.rows(rows.length, q ? a.rows.length : null))),
+      h("div", { class: "scroll" }, h("table", {},
+        h("thead", {}, h("tr", {}, a.cols.map(th))),
+        h("tbody", {}, slice.length ? slice.map((r) => h("tr", {}, a.cols.map((c) => td(r, c))))
+          : h("tr", {}, h("td", { colspan: String(a.cols.length || 1), class: "muted" }, t.noRows))))),
+      pages > 1 ? h("div", { class: "pager" },
+        h("span", { class: "muted" }, t.page(S.page + 1, pages)),
+        h("button", { class: "btn", disabled: S.page === 0, onclick: () => { S.page--; render(); } }, t.prev),
+        h("button", { class: "btn", disabled: S.page >= pages - 1, onclick: () => { S.page++; render(); } }, t.next)) : null);
+  }
+
+  // ---- Chart (SVG, no library) ------------------------------------------------------------------------------
+  function ticks(lo, hi, n) {
+    if (lo === hi) { hi = lo + 1; lo = lo - (lo === 0 ? 0 : 1); }
+    const span = hi - lo, step0 = Math.pow(10, Math.floor(Math.log10(span / n)));
+    const err = span / n / step0;
+    const step = step0 * (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1);
+    const start = Math.floor(lo / step) * step, out = [];
+    for (let v = start; v <= hi + step * 0.5; v += step) out.push(+v.toPrecision(12));
+    return out;
+  }
+
+  function chartView(a, plan) {
+    const t = S.t;
+    if (!plan) return h("div", { class: "notice" }, t.noChart);
+    const W = Math.max(320, Math.min(document.body.clientWidth - 30 || 640, 1100)), H = 280;
+    const m = { l: 56, r: 12, t: 10, b: plan.kind === "bar" ? 64 : 34 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${plan.kind}: ${plan.y.join(", ")} / ${plan.x}` });
+    const unit = a.viz && a.viz.unit ? ` (${a.viz.unit})` : "";
+
+    let series, xs, xScale, xLabels = null, agg = false;
+    if (plan.kind === "bar") {
+      const keys = [], groups = new Map();
+      for (const r of a.rows) {
+        const k = fmtCell(r[plan.x]);
+        if (!groups.has(k)) { if (keys.length >= 40) continue; keys.push(k); groups.set(k, plan.y.map(() => 0)); } else agg = true;
+        const g = groups.get(k);
+        plan.y.forEach((c, i) => { const v = asNumber(r[c]); if (!Number.isNaN(v)) g[i] += v; });
+      }
+      xs = keys;
+      series = plan.y.map((c, i) => keys.map((k) => groups.get(k)[i]));
+    } else {
+      const toX = (v) => a.types[plan.x] === "date" ? asDate(v) : asNumber(v);
+      const pts = a.rows.map((r) => [toX(r[plan.x]), plan.y.map((c) => asNumber(r[c]))]).filter(([x]) => !Number.isNaN(x));
+      if (plan.kind === "line") pts.sort((p, q) => p[0] - q[0]);
+      xs = pts.map((p) => p[0]);
+      series = plan.y.map((c, i) => pts.map((p) => p[1][i]));
+    }
+    // A series far smaller than the largest would draw flat: start it hidden; the legend toggles it.
+    if (!S.hidden) {
+      const peak = series.map((ser) => Math.max(0, ...ser.filter((v) => !Number.isNaN(v)).map(Math.abs)));
+      const top = Math.max(...peak);
+      S.hidden = new Set(plan.y.filter((c, j) => top > 0 && peak[j] < top / 20));
+    }
+    const visible = plan.y.map((c) => !S.hidden.has(c));
+    const all = series.filter((_, j) => visible[j]).flat().filter((v) => !Number.isNaN(v));
+    if (!all.length || !xs.length) return h("div", { class: "notice" }, t.noChart);
+    let lo = Math.min(...all), hi = Math.max(...all);
+    if (plan.kind === "bar") { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+    const yt = ticks(lo, hi, 5);
+    lo = Math.min(lo, yt[0]); hi = Math.max(hi, yt[yt.length - 1]);
+    const yScale = (v) => m.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
+
+    for (const v of yt) {
+      svg.append(s("line", { class: "grid", x1: m.l, x2: W - m.r, y1: yScale(v), y2: yScale(v) }));
+      svg.append(s("text", { x: m.l - 6, y: yScale(v) + 4, "text-anchor": "end" }, fmtNum(v)));
+    }
+    svg.append(s("line", { class: "axis", x1: m.l, x2: W - m.r, y1: yScale(Math.max(lo, Math.min(0, hi))), y2: yScale(Math.max(lo, Math.min(0, hi))) }));
+
+    if (plan.kind === "bar") {
+      const band = iw / xs.length;
+      xs.forEach((k, i) => {
+        const shown = series.map((ser, j) => j).filter((j) => visible[j]);
+        const bw2 = Math.max(2, (band * 0.8) / shown.length);
+        shown.forEach((j, slot) => {
+          const ser = series[j];
+          const v = ser[i], y0 = yScale(0), y1 = yScale(v);
+          const rect = s("rect", { x: m.l + i * band + band * 0.1 + slot * bw2, y: Math.min(y0, y1), width: bw2 - 1,
+            height: Math.max(1, Math.abs(y1 - y0)), fill: PALETTE[j % PALETTE.length], rx: 2 });
+          rect.append(s("title", {}, `${k} · ${label(plan.y[j], a.viz)}: ${fmtNum(v)}${unit}`));
+          svg.append(rect);
+        });
+        if (xs.length <= 24 || i % Math.ceil(xs.length / 24) === 0) {
+          const lx = m.l + i * band + band / 2, txt = k.length > 14 ? k.slice(0, 13) + "…" : k;
+          svg.append(s("text", { x: lx, y: H - m.b + 12, "text-anchor": "end", transform: `rotate(-35 ${lx} ${H - m.b + 12})` }, txt));
+        }
+      });
+    } else {
+      const xlo = Math.min(...xs), xhi = Math.max(...xs);
+      xScale = (v) => m.l + ((v - xlo) / (xhi - xlo || 1)) * iw;
+      const isDate = a.types[plan.x] === "date";
+      const xt = isDate ? [xlo, xlo + (xhi - xlo) / 3, xlo + 2 * (xhi - xlo) / 3, xhi] : ticks(xlo, xhi, 6).filter((v) => v >= xlo && v <= xhi);
+      for (const v of xt) svg.append(s("text", { x: xScale(v), y: H - m.b + 16,
+        "text-anchor": v === xt[0] && xScale(v) - m.l < 30 ? "start" : xScale(v) > W - m.r - 30 ? "end" : "middle" },
+        isDate ? new Date(v).toLocaleDateString(S.locale, { year: "2-digit", month: "short", day: "numeric" }) : fmtNum(v)));
+      series.forEach((ser, j) => {
+        if (!visible[j]) return;
+        const color = PALETTE[j % PALETTE.length];
+        if (plan.kind === "line") {
+          let d = "";
+          ser.forEach((v, i) => { if (!Number.isNaN(v)) d += `${d ? "L" : "M"}${xScale(xs[i]).toFixed(1)},${yScale(v).toFixed(1)}`; });
+          svg.append(s("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round" }));
+        }
+        if (plan.kind === "scatter" || ser.length <= 120) ser.forEach((v, i) => {
+          if (Number.isNaN(v)) return;
+          const c = s("circle", { cx: xScale(xs[i]), cy: yScale(v), r: plan.kind === "scatter" ? 3.5 : 2.5, fill: color, "fill-opacity": plan.kind === "scatter" ? 0.7 : 1 });
+          const xv = isDate ? new Date(xs[i]).toLocaleString(S.locale) : fmtNum(xs[i]);
+          c.append(s("title", {}, `${label(plan.x, a.viz)} ${xv} · ${label(plan.y[j], a.viz)}: ${fmtNum(v)}${unit}`));
+          svg.append(c);
+        });
+      });
+    }
+    const src = plan.source === "provider" ? t.provider : plan.source === "config" ? t.config : t.inferred;
+    return h("div", {},
+      svg,
+      h("div", { class: "legend" },
+        plan.y.map((c, j) => h("button", { class: "series", "aria-pressed": String(visible[j]), title: t.toggle,
+          onclick: () => { S.hidden.has(c) ? S.hidden.delete(c) : S.hidden.add(c); render(); } },
+          h("i", { style: `background:${PALETTE[j % PALETTE.length]}` }), label(c, a.viz) + (agg ? ` (${t.sum})` : ""))),
+        unit ? h("span", {}, unit.trim()) : null,
+        h("span", {}, `x: ${label(plan.x, a.viz)}`)),
+      h("div", { class: "hint" }, `${plan.kind} · ${src}`));
+  }
+
+  // ---- Size reporting -----------------------------------------------------------------------------------------
+  let lastH = 0;
+  function sizeChanged() {
+    requestAnimationFrame(() => {
+      const el = document.documentElement;
+      const height = Math.ceil(el.getBoundingClientRect().height);
+      if (height !== lastH) { lastH = height; notify("ui/notifications/size-changed", { width: Math.ceil(el.scrollWidth), height }); }
+    });
+  }
+  new ResizeObserver(sizeChanged).observe(document.body);
+  let lastW = 0;
+  new ResizeObserver(() => { const w = document.body.clientWidth; if (Math.abs(w - lastW) > 40 && S.tab === "chart") { lastW = w; render(); } }).observe(document.body);
+
+  connect();
+})();
+</script>
+</body>
+</html>
