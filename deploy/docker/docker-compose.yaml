@@ -1,0 +1,23 @@
+# mcp-dsagent with the fake ds-agent, for demos without the ds-protocol stack.
+# For the real dev stack, point MCPDS_CONNECTOR_BASE_URL at the consumer (host.docker.internal:1100).
+services:
+  fake-dsagent:
+    build: { context: ../.., target: fake-dsagent }
+    image: mcp-dsagent/fake-dsagent:dev
+    ports: ["1199:1199"]
+
+  mcp-dsagent:
+    build: { context: ../.., target: server }
+    image: mcp-dsagent:dev
+    depends_on: [fake-dsagent]
+    environment:
+      MCPDS_CONNECTOR_BASE_URL: http://fake-dsagent:1199
+      MCPDS_CONNECTOR_PEERS: '[{"alias":"provider-a","did":"did:web:provider.fake","url":"http://provider.fake:1200"}]'
+      MCPDS_CONNECTOR_DATAPLANE_ALLOWED_HOSTS: fake-dsagent
+      MCPDS_SERVER_HTTP_AUTH_TOKENS: ${MCPDS_TOKEN:-change-me}
+      MCPDS_ADMIN_TOKEN: ${MCPDS_ADMIN_TOKEN:-change-me-admin}
+    ports: ["8090:8090", "9464:9464"]
+    volumes: [mcp-data:/var/lib/mcp-dsagent]
+
+volumes:
+  mcp-data:
