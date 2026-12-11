@@ -1,0 +1,131 @@
+version: "3"
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  LDFLAGS: -s -w -X main.version={{.VERSION}}
+
+tasks:
+  default:
+    cmds: [{ task: check }]
+
+  check:
+    desc: Vet, test, conformance and traceability.
+    cmds: [{ task: vet }, { task: test }, { task: trace }]
+
+  fmt:
+    desc: Format the code.
+    cmds: ["gofmt -w ."]
+
+  vet:
+    desc: Run go vet.
+    cmds: ["go vet ./..."]
+
+  test:
+    desc: Run every test (unit, adapter, golden schemas, OpenAPI contract and conformance) with the race detector.
+    cmds: ["go test -race ./..."]
+
+  conformance:
+    desc: Run the requirement conformance suite (TestT_*) against the fake ds-agent.
+    cmds: ["go test -v ./conformance/ -run '^TestT_'"]
+
+  golden:update:
+    desc: Rewrite the tool schema golden file; bump tools.schema_version when it changes.
+    cmds: ["go test ./internal/mcpserver/ -run GoldenToolSchemas -update"]
+
+  cover:core:
+    desc: Core coverage from unit and conformance tests; fails below 80 % (RNF-17).
+    cmds:
+      - mkdir -p var
+      - go test -coverpkg=./internal/core/ -coverprofile=var/core.out ./internal/core/ ./conformance/ > /dev/null
+      - |
+        pct=$(go tool cover -func=var/core.out | awk '/^total:/ {sub("%","",$3); print $3}')
+        echo "core coverage: ${pct}%"
+        awk -v p="$pct" 'BEGIN { exit (p >= 80) ? 0 : 1 }'
+
+  trace:
+    desc: Regenerate TRACEABILITY.md from docs/01-requisitos.md and the TestT_* tests.
+    cmds: ["go run ./conformance/trace"]
+
+  build:
+    desc: Build mcp-dsagent and fake-dsagent into bin/.
+    cmds:
+      - mkdir -p bin
+      - CGO_ENABLED=0 go build -trimpath -ldflags="{{.LDFLAGS}}" -o bin/mcp-dsagent ./cmd/mcp-dsagent
+      - CGO_ENABLED=0 go build -trimpath -o bin/fake-dsagent ./deploy/fake-dsagent
+
+  build:gui:
+    desc: Build the console (gui/) and embed it in mcp-dsagent under /ui/ on the admin listener (requires pnpm).
+    cmds:
+      - cd gui && pnpm install --frozen-lockfile && pnpm build:embed
+      - touch internal/webui/dist/.gitkeep
+      - mkdir -p bin
+      - CGO_ENABLED=0 go build -trimpath -tags gui -ldflags="{{.LDFLAGS}}" -o bin/mcp-dsagent ./cmd/mcp-dsagent
+
+  gui:dev:
+    desc: Start the console with the Vite dev server, proxying /admin to the admin listener (http://localhost:5373).
+    dir: gui
+    cmds: ["pnpm install", "pnpm dev"]
+
+  run:fake:
+    desc: Serve the fake ds-agent on :1199 (simulated consumer + provider + mock data service).
+    deps: [build]
+    cmds: ["./bin/fake-dsagent -listen 127.0.0.1:1199"]
+
+  run:http:
+    desc: Serve MCP over Streamable HTTP with config.yaml (token from MCPDS_SERVER_HTTP_AUTH_TOKENS).
+    deps: [build]
+    cmds: ["./bin/mcp-dsagent serve -c config.yaml --transport http"]
+
+  eval:
+    desc: Paper §VI evaluation over stdio against config.yaml; PROVIDER_URL enables the provider autopilot (dev only).
+    deps: [build]
+    cmds:
+      - ./bin/mcp-dsagent eval -c config.yaml --provider {{.PROVIDER | default "provider-a"}} {{if .PROVIDER_URL}}--provider-autopilot {{.PROVIDER_URL}}{{end}}
+
+  eval:fake:
+    desc: Evaluation against the fake ds-agent (starts it, runs, stops it).
+    deps: [build]
+    cmds:
+      - mkdir -p var
+      - bash deploy/eval-fake.sh
+
+  docker:build:
+    desc: Build the container image (console embedded) as mcp-dsagent:dev.
+    cmds: ["docker build -t mcp-dsagent:dev --target server ."]
+
+  docker:up:
+    desc: Run mcp-dsagent with the fake ds-agent in Docker (deploy/docker/docker-compose.yaml).
+    cmds: ["docker compose -f deploy/docker/docker-compose.yaml up -d --build"]
+
+  docker:down:
+    desc: Stop the Docker stack.
+    cmds: ["docker compose -f deploy/docker/docker-compose.yaml down"]
+
+  onboard:dev:
+    desc: Onboard dev consumer (1100) and provider (1200) with the Heimdall authority (needs ds-protocol running).
+    dir: ../ds-protocol
+    cmds: ["task env:onboard:dev"]
+
+  mcpb:
+    desc: Build the Claude Desktop extension bin/mcp-dsagent.mcpb (macOS universal, console embedded; needs pnpm and npx).
+    deps: [build:gui]
+    env: { VERSION: '{{.MCPB_VERSION | default "0.1.0"}}' }
+    cmds: ["bash deploy/mcpb/build.sh"]
+
+  docs:manual:
+    desc: Build the user manual PDF (docs/manual/manual.pdf, requires tectonic).
+    dir: docs/manual
+    cmds: ["tectonic -Z continue-on-errors manual.tex"]
+
+  tidy:
+    desc: Sync go.mod and go.sum.
+    cmds: ["go mod tidy"]
+
+  vuln:
+    desc: Scan for known vulnerabilities.
+    cmds: ["go run golang.org/x/vuln/cmd/govulncheck@latest ./..."]
+
+  clean:
+    desc: Remove binaries and coverage artefacts.
+    cmds: ["rm -rf bin var/*.out"]

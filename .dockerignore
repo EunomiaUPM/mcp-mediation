@@ -1,0 +1,14 @@
+.git
+.gitignore
+bin/
+var/
+docs/
+*.db
+*.db-*
+*.test
+*.log
+config.yaml
+deploy/.dev-authority.key.pem
+gui/node_modules/
+gui/dist/
+internal/webui/dist/

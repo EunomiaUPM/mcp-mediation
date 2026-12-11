@@ -1,0 +1,21 @@
+bin/
+var/
+*.db
+*.db-shm
+*.db-wal
+*.out
+*.test
+config.yaml
+deploy/.dev-authority.key.pem
+deploy/*.bak
+gui/node_modules/
+gui/dist/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+.DS_Store
+
+# Editors and generated copies
+.idea/
+.vscode/
+docs/latex/main.pdf
+test-results/
