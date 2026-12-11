@@ -177,6 +177,11 @@ func TestT_RNF_08_DataplaneFetchUsesTokenAndGuardsHost(t *testing.T) {
 	if _, err := c.FetchData(ctx, acc, core.DataRequest{}); err == nil || strings.Contains(err.Error(), "pull-secret") {
 		t.Fatalf("foreign ingress host must be refused without leaking the token: %v", err)
 	}
+	gotAuth, gotURL = "", ""
+	acc.IngressURL = "http://consumer:1100/dataplane/proxy/urn:dataplane:1"
+	if _, err := c.FetchData(ctx, acc, core.DataRequest{}); err != nil || gotAuth != "Bearer pull-secret" {
+		t.Fatalf("the connector's own proxy under an internal host must be read at the base URL: %v", err)
+	}
 }
 
 func TestDataplaneStatusMapping(t *testing.T) {

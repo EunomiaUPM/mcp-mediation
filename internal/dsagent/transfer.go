@@ -137,6 +137,9 @@ func (c *Client) DataplaneAccess(ctx context.Context, transferID string) (core.D
 	return acc, nil
 }
 
+// dataplaneProxyPrefix is the path of the consumer's pull proxy.
+const dataplaneProxyPrefix = "/dataplane/proxy/"
+
 // FetchData reads through the consumer dataplane proxy; the bearer token is attached here and nowhere else.
 func (c *Client) FetchData(ctx context.Context, acc core.DataplaneAccess, req core.DataRequest) (core.DataResponse, error) {
 	target, err := c.ingress(acc.IngressURL, req)
@@ -170,6 +173,11 @@ func (c *Client) ingress(base string, req core.DataRequest) (string, error) {
 	allowed := strings.EqualFold(u.Host, c.base.Host)
 	for _, h := range c.opt.DataplaneAllowedHosts {
 		allowed = allowed || strings.EqualFold(u.Host, h) || strings.EqualFold(u.Hostname(), h)
+	}
+	// The connector's own pull proxy may be advertised under a name only its network knows (a Docker
+	// service name): it is the connector we already talk to, so read it at the configured base URL.
+	if !allowed && strings.HasPrefix(u.Path, dataplaneProxyPrefix) {
+		u.Scheme, u.Host, allowed = c.base.Scheme, c.base.Host, true
 	}
 	if !allowed {
 		return "", core.Errf(core.CodeUpstream, "ingress host %s is not allowed", u.Host).

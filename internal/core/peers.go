@@ -15,18 +15,22 @@ type Peers struct {
 
 	mu     sync.RWMutex
 	config []Peer
+	// derived marks peers whose DSP address came from their URL, not from an explicit dsp_address.
+	derived map[int]bool
 }
 
 func NewPeers(conn Connector, log *slog.Logger, cfg []Peer) *Peers {
 	ps := make([]Peer, len(cfg))
 	copy(ps, cfg)
+	derived := map[int]bool{}
 	for i := range ps {
 		ps[i].URL = strings.TrimRight(ps[i].URL, "/")
 		if ps[i].DSPAddress == "" && ps[i].URL != "" {
 			ps[i].DSPAddress = ps[i].URL + "/dsp/current"
+			derived[i] = true
 		}
 	}
-	return &Peers{conn: conn, log: log, config: ps}
+	return &Peers{conn: conn, log: log, config: ps, derived: derived}
 }
 
 // ResolveDIDs fills empty DIDs from <url>/.well-known/did.json; failures are retried on next use.
@@ -67,23 +71,46 @@ func (p *Peers) Configured(ctx context.Context) []Peer {
 	return out
 }
 
+// connectorAddress prefers the DSP address the connector registered for an onboarded peer when the
+// configured one was only derived from its URL: that URL is how this server reaches the peer, which
+// may differ from how the connector does (e.g. 127.0.0.1 on the host vs a Docker service name).
+func (p *Peers) connectorAddress(ctx context.Context, c Peer, idx int) Peer {
+	p.mu.RLock()
+	derived := p.derived[idx]
+	p.mu.RUnlock()
+	if !derived {
+		return c
+	}
+	mates, err := p.conn.KnownParticipants(ctx)
+	if err != nil {
+		return c
+	}
+	for _, m := range mates {
+		if m.ID == c.DID && m.URL != "" {
+			c.DSPAddress = dspFromGate(m.URL)
+			break
+		}
+	}
+	return c
+}
+
 // Resolve turns an alias, a DID or "" (single configured peer) into a usable peer.
 func (p *Peers) Resolve(ctx context.Context, ref string) (Peer, error) {
 	peers := p.Configured(ctx)
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		if len(peers) == 1 && peers[0].DID != "" {
-			return peers[0], nil
+			return p.connectorAddress(ctx, peers[0], 0), nil
 		}
 		return Peer{}, Errf(CodeInvalidArgument, "provider is required").
 			WithHint("call list_providers and pass an alias or DID")
 	}
-	for _, c := range peers {
+	for i, c := range peers {
 		if strings.EqualFold(c.Alias, ref) || c.DID == ref {
 			if c.DID == "" {
 				return Peer{}, Errf(CodeConnectorUnavailable, "DID of provider %q could not be resolved from %s", c.Alias, c.URL)
 			}
-			return c, nil
+			return p.connectorAddress(ctx, c, i), nil
 		}
 	}
 	if strings.HasPrefix(ref, "did:") {
@@ -128,7 +155,13 @@ func (p *Peers) List(ctx context.Context, query string) ([]ProviderView, error) 
 	}
 	byDID := map[string]*ProviderView{}
 	var out []*ProviderView
-	for _, c := range p.Configured(ctx) {
+	derived := map[string]bool{}
+	for i, c := range p.Configured(ctx) {
+		p.mu.RLock()
+		if p.derived[i] && c.DID != "" {
+			derived[c.DID] = true
+		}
+		p.mu.RUnlock()
 		v := &ProviderView{Alias: c.Alias, DID: c.DID, DSPAddress: c.DSPAddress, Description: c.Description, Source: "config"}
 		out = append(out, v)
 		if c.DID != "" {
@@ -142,6 +175,9 @@ func (p *Peers) List(ctx context.Context, query string) ([]ProviderView, error) 
 		}
 		if v, ok := byDID[m.ID]; ok {
 			v.Source, v.Onboarded, v.Nick = "both", true, m.Nick
+			if derived[m.ID] && m.URL != "" {
+				v.DSPAddress = dspFromGate(m.URL)
+			}
 			continue
 		}
 		v := &ProviderView{DID: m.ID, Nick: m.Nick, DSPAddress: dspFromGate(m.URL), Source: "mates", Onboarded: true}
