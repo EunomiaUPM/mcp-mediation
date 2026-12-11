@@ -103,6 +103,15 @@ task docker:up      # or: make docker-up
 
 Starts mcp-dsagent next to `fake-dsagent`, a simulated consumer and provider with a mock data service.
 
+### A whole dataspace in Docker
+
+```sh
+task example:up     # Heimdall, provider and consumer ds-agents, a weather data service and mcp-dsagent
+```
+
+Onboards both agents, publishes a dataset and serves MCP and the console on port 8090. See
+[examples/dataspace](examples/dataspace/README.md).
+
 ## Tools
 
 | Tool | What it does |
