@@ -1,0 +1,1360 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Connector status"
+    },
+    "description": "State of the connection with the ds-agent (UP, DEGRADED, UNAUTHORIZED, DOWN, UNKNOWN), its identity, DSP versions and circuits. Use it first when other tools fail. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "refresh": {
+          "description": "run a fresh probe instead of returning the cached state",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "connector_status",
+    "outputSchema": {
+      "properties": {
+        "auth_mode": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string"
+        },
+        "circuits": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "host",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "consecutive_failures": {
+          "type": "integer"
+        },
+        "dsp_versions": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "last_ok_at": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "last_probe_at": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "latency_ms": {
+          "type": "integer"
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "participant": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "me": {
+              "type": "boolean"
+            },
+            "nick": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "token_expires_in_s": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "title": "Connector status"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Dataset metadata"
+    },
+    "description": "Details of one dataset: description, ODRL offers (summarised), distributions with their format (http+pull can be read) and whether this server already holds a contract or transfer for it. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "description": "dataset URN as returned by list_datasets",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "provider": {
+          "description": "provider alias or DID; optional with a single provider",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "source": {
+          "description": "peer (default) or local",
+          "enum": [
+            "peer",
+            "local"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_dataset_metadata",
+    "outputSchema": {
+      "properties": {
+        "contract_status": {
+          "additionalProperties": false,
+          "properties": {
+            "agreement_id": {
+              "type": "string"
+            },
+            "negotiation_id": {
+              "type": "string"
+            },
+            "transfer_id": {
+              "type": "string"
+            },
+            "transfer_state": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "creator": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "distributions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "access_service": {
+                "additionalProperties": false,
+                "properties": {
+                  "endpoint_description": {
+                    "type": "string"
+                  },
+                  "endpoint_url": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "format": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "pull": {
+                "type": "boolean"
+              },
+              "title": {
+                "type": "string"
+              },
+              "visualization": {
+                "additionalProperties": false,
+                "properties": {
+                  "chart": {
+                    "description": "table, bar, line or scatter",
+                    "type": "string"
+                  },
+                  "columns": {
+                    "description": "columns to show, in order",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "labels": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "display names by column",
+                    "type": "object"
+                  },
+                  "rows": {
+                    "description": "key holding the rows when the data is an object",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "provider (its catalog) or config (this server)",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "description": "unit of the y values",
+                    "type": "string"
+                  },
+                  "x": {
+                    "description": "column for the x axis or categories",
+                    "type": "string"
+                  },
+                  "y": {
+                    "description": "numeric columns to plot",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              }
+            },
+            "required": [
+              "pull"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "issued": {
+          "type": "string"
+        },
+        "keywords": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "modified": {
+          "type": "string"
+        },
+        "offers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "actions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "constraints_summary": {
+                "type": "string"
+              },
+              "offer_id": {
+                "type": "string"
+              },
+              "raw": {
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "offer_id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "themes": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "visualization": {
+          "additionalProperties": false,
+          "properties": {
+            "chart": {
+              "description": "table, bar, line or scatter",
+              "type": "string"
+            },
+            "columns": {
+              "description": "columns to show, in order",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "labels": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "display names by column",
+              "type": "object"
+            },
+            "rows": {
+              "description": "key holding the rows when the data is an object",
+              "type": "string"
+            },
+            "source": {
+              "description": "provider (its catalog) or config (this server)",
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "unit": {
+              "description": "unit of the y values",
+              "type": "string"
+            },
+            "x": {
+              "description": "column for the x axis or categories",
+              "type": "string"
+            },
+            "y": {
+              "description": "numeric columns to plot",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "title": "Dataset metadata"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Negotiation state"
+    },
+    "description": "State and history of a contract negotiation; returns agreement_id once FINALIZED. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "negotiation_id": {
+          "description": "negotiation process URN",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "negotiation_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_negotiation",
+    "outputSchema": {
+      "properties": {
+        "agreement_id": {
+          "type": "string"
+        },
+        "counter_offer": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "history": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "at"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "negotiation_id": {
+          "type": "string"
+        },
+        "offer_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Negotiation state"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Transfer state"
+    },
+    "description": "State of a transfer and of its dataplane (whether data can be pulled). Never returns tokens. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "transfer_id": {
+          "description": "transfer process URN",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "transfer_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_transfer",
+    "outputSchema": {
+      "properties": {
+        "agreement_id": {
+          "type": "string"
+        },
+        "dataplane": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "interaction_mode": {
+              "type": "string"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ready"
+          ],
+          "type": "object"
+        },
+        "format": {
+          "type": "string"
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "provider_did": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_reason": {
+          "type": "string"
+        },
+        "transfer_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Transfer state"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "List agreements"
+    },
+    "description": "Contract agreements held by this connector, optionally filtered by provider or dataset. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "next_cursor of a previous page",
+          "type": "string"
+        },
+        "dataset_id": {
+          "description": "only agreements on this dataset",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "limit": {
+          "description": "1-50, default 20",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "provider": {
+          "description": "provider alias or DID",
+          "maxLength": 512,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_agreements",
+    "outputSchema": {
+      "properties": {
+        "agreements": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "agreement_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "dataset_id": {
+                "type": "string"
+              },
+              "negotiation_id": {
+                "type": "string"
+              },
+              "provider_did": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "agreement_id",
+              "dataset_id",
+              "provider_did",
+              "state",
+              "negotiation_id",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "next_cursor": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "title": "List agreements"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "List datasets"
+    },
+    "description": "Search the datasets of a provider catalog (DSP catalog request), paginated. Returns ids, titles and formats; call get_dataset_metadata for offers and distributions. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "keyword": {
+          "description": "exact keyword",
+          "type": "string"
+        },
+        "limit": {
+          "description": "page size, 1-50, default 20",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "no_cache": {
+          "description": "bypass the catalog cache",
+          "type": "boolean"
+        },
+        "offset": {
+          "description": "items to skip, default 0",
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "provider": {
+          "description": "provider alias or DID; optional when only one provider is configured",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "query": {
+          "description": "free text matched against title and description",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "source": {
+          "description": "peer (default) reads the provider catalog over DSP; local lists this connector's own catalog",
+          "enum": [
+            "peer",
+            "local"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_datasets",
+    "outputSchema": {
+      "properties": {
+        "datasets": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "formats": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "has_distributions": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "keywords": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "offers_count": {
+                "type": "integer"
+              },
+              "readable_distributions": {
+                "type": "integer"
+              },
+              "themes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "offers_count",
+              "has_distributions",
+              "readable_distributions"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "next_offset": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "title": "List datasets"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "List providers"
+    },
+    "description": "Providers this connector can talk to: configured aliases plus onboarded participants. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "description": "optional case-insensitive filter on alias, nick or DID",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_providers",
+    "outputSchema": {
+      "properties": {
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "providers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "alias": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              },
+              "dsp_address": {
+                "type": "string"
+              },
+              "nick": {
+                "type": "string"
+              },
+              "onboarded": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "did",
+              "source",
+              "onboarded"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "title": "List providers"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false,
+      "title": "Negotiate access"
+    },
+    "description": "Request a contract for a dataset by accepting one of its offers as published (no counter-offers). The provider approves at its own pace: status pending means call get_negotiation later. Reuses an existing agreement or open negotiation for the same dataset. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "description": "dataset URN",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "offer_id": {
+          "description": "offer URN from get_dataset_metadata; defaults to the dataset's first offer",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "provider": {
+          "description": "provider alias or DID; optional with a single provider",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "wait_seconds": {
+          "description": "how long to wait for the provider, 0-120, default 30",
+          "maximum": 120,
+          "minimum": 0,
+          "type": [
+            "null",
+            "integer"
+          ]
+        }
+      },
+      "required": [
+        "dataset_id"
+      ],
+      "type": "object"
+    },
+    "name": "negotiate_access",
+    "outputSchema": {
+      "properties": {
+        "agreement_id": {
+          "type": "string"
+        },
+        "counter_offer": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "history": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "at"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "negotiation_id": {
+          "type": "string"
+        },
+        "offer_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Negotiate access"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://mcp-dsagent/data-view"
+      },
+      "ui/resourceUri": "ui://mcp-dsagent/data-view"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Query data"
+    },
+    "description": "Read data of a dataset through the connector dataplane. With dataset_id it does everything needed: picks the http+pull distribution (asks with choose_distribution if there are several), negotiates the contract, starts the transfer and reads. With transfer_id it reads an open transfer. path and params are forwarded to the provider's data service; status data_service_error means that service answered a non-2xx http_status. Use max_rows to keep answers small. On failure, error.details keeps the agreement_id and transfer_id already obtained. visualization, when present, is how the provider (or this server) suggests charting the rows; hosts with MCP Apps show them as a table and chart. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "description": "dataset URN; contract and transfer are obtained automatically when missing",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "distribution_id": {
+          "description": "http+pull distribution to use when the dataset has several",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "max_rows": {
+          "description": "return at most this many rows of a JSON list (row_count keeps the total), 1-1000",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "query parameters forwarded to the data service, e.g. {\"region\":\"EU\"}",
+          "type": "object"
+        },
+        "path": {
+          "description": "relative path appended to the data service, e.g. records/2024",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "provider": {
+          "description": "provider alias or DID, with dataset_id",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "transfer_id": {
+          "description": "read through this STARTED transfer",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "wait_seconds": {
+          "description": "total wait for contract and transfer, 0-120, default 90",
+          "maximum": 120,
+          "minimum": 0,
+          "type": [
+            "null",
+            "integer"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "query_data_service",
+    "outputSchema": {
+      "properties": {
+        "agreement_id": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "data": true,
+        "distributions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "pull": {
+                "type": "boolean"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "format",
+              "pull"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "http_status": {
+          "type": "integer"
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "negotiation_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "row_count": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "rows_returned": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "transfer_id": {
+          "type": "string"
+        },
+        "visualization": {
+          "additionalProperties": false,
+          "properties": {
+            "chart": {
+              "description": "table, bar, line or scatter",
+              "type": "string"
+            },
+            "columns": {
+              "description": "columns to show, in order",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "labels": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "display names by column",
+              "type": "object"
+            },
+            "rows": {
+              "description": "key holding the rows when the data is an object",
+              "type": "string"
+            },
+            "source": {
+              "description": "provider (its catalog) or config (this server)",
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "unit": {
+              "description": "unit of the y values",
+              "type": "string"
+            },
+            "x": {
+              "description": "column for the x axis or categories",
+              "type": "string"
+            },
+            "y": {
+              "description": "numeric columns to plot",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "title": "Query data"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false,
+      "title": "Start transfer"
+    },
+    "description": "Open an http+pull transfer on an agreement (the provider starts it automatically). Reuses a running transfer for the same agreement. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agreement_id": {
+          "description": "agreement URN from negotiate_access or list_agreements",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        },
+        "provider": {
+          "description": "provider alias or DID; read from the agreement when omitted",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "wait_seconds": {
+          "description": "how long to wait for STARTED, 0-60, default 20",
+          "maximum": 60,
+          "minimum": 0,
+          "type": [
+            "null",
+            "integer"
+          ]
+        }
+      },
+      "required": [
+        "agreement_id"
+      ],
+      "type": "object"
+    },
+    "name": "start_transfer",
+    "outputSchema": {
+      "properties": {
+        "agreement_id": {
+          "type": "string"
+        },
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "transfer_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Start transfer"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false,
+      "title": "Stop transfer"
+    },
+    "description": "Complete (default) or terminate a transfer; its data can no longer be read afterwards. (schema v1.4.0)",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "complete (default) or terminate",
+          "enum": [
+            "complete",
+            "terminate"
+          ],
+          "type": "string"
+        },
+        "reason": {
+          "description": "reason sent with a termination",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "transfer_id": {
+          "description": "transfer process URN",
+          "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "transfer_id"
+      ],
+      "type": "object"
+    },
+    "name": "stop_transfer",
+    "outputSchema": {
+      "properties": {
+        "meta": {
+          "description": "invocation id, trace id and truncation flag",
+          "type": "object"
+        },
+        "state": {
+          "type": "string"
+        },
+        "transfer_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Stop transfer"
+  }
+]
