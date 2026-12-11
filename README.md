@@ -57,7 +57,7 @@ flowchart LR
 | **Safe by construction** | Closed tool list, strict JSON Schemas, URN and path validation (encoded traversal included), no counter-offers, secrets redacted in logs, store and answers, dataplane token never sent to the model. |
 | **Auditable** | Every invocation, every ds-agent call and every negotiation or transfer it started is stored, tagged `eunomia:agent: mcp` on the connector side, with retention and purge. |
 | **Operable** | Health and readiness probes, Prometheus metrics, OTLP traces, connection state machine (UP, DEGRADED, UNAUTHORIZED, DOWN) with resource notifications. |
-| **A console** | React console on the admin port: overview, invocations with their outbound calls, operations, a tool playground, connector status. |
+| **A console built in** | Every binary embeds a React console at `/ui/`, on the same port as `/mcp`: overview, invocations with their outbound calls, operations, a tool playground, connector status. |
 
 ## Quick start
 
@@ -85,14 +85,15 @@ The same binary works in Cursor, VS Code, Antigravity and any client that launch
 ### A shared server over HTTP
 
 ```sh
-docker run --rm -p 8090:8090 -p 9464:9464 \
+docker run --rm -p 8090:8090 \
   -e MCPDS_CONNECTOR_BASE_URL=http://host.docker.internal:1100 \
   -e MCPDS_SERVER_HTTP_AUTH_TOKENS=change-me \
   -e MCPDS_ADMIN_TOKEN=change-me-too \
   ghcr.io/eunomiaupm/mcp-mediation/server:latest
 ```
 
-MCP is served at `http://localhost:8090/mcp`, the console at `http://localhost:9464/ui/`.
+MCP is served at `http://localhost:8090/mcp` and the console at `http://localhost:8090/ui/`, each behind its own
+token. Under stdio the console listens on `127.0.0.1:9464`.
 
 ### Try it without a dataspace
 
@@ -145,8 +146,8 @@ tools:
 
 | Command | |
 |---|---|
-| `task build` / `make build` | `bin/mcp-dsagent` and `bin/fake-dsagent` |
-| `task build:gui` | Same, with the web console embedded |
+| `task build` / `make build` | The console, then `bin/mcp-dsagent` (serving it) and `bin/fake-dsagent`; needs pnpm |
+| `task build:go` | Go only, reusing the last console build |
 | `task test` / `make test` | Race tests, tool-schema golden file and conformance suite |
 | `task trace` | Regenerate [TRACEABILITY.md](TRACEABILITY.md) |
 | `task mcpb` | Claude Desktop extension in `bin/mcp-dsagent.mcpb` |

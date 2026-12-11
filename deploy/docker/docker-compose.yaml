@@ -16,7 +16,7 @@ services:
       MCPDS_CONNECTOR_DATAPLANE_ALLOWED_HOSTS: fake-dsagent
       MCPDS_SERVER_HTTP_AUTH_TOKENS: ${MCPDS_TOKEN:-change-me}
       MCPDS_ADMIN_TOKEN: ${MCPDS_ADMIN_TOKEN:-change-me-admin}
-    ports: ["8090:8090", "9464:9464"]
+    ports: ["8090:8090"]
     volumes: [mcp-data:/var/lib/mcp-dsagent]
 
 volumes:

@@ -549,9 +549,16 @@ Se entrega un dashboard Grafana
 (\code{deploy/grafana/mcp-dsagent.json}) que se suma al
 \code{agents.json} del stack de \code{ds-protocol}.
 
-\subsection{\texorpdfstring{Admin HTTP (\texttt{admin.addr},
-def.
-\texttt{127.0.0.1:9464})}{Admin HTTP (, def. )}}\label{admin-http-admin.addr-def.-127.0.0.19464}
+\subsection{\texorpdfstring{Admin HTTP
+(\texttt{admin.addr})}{Admin HTTP ()}}\label{admin-http-admin.addr}
+
+Con transporte \code{http} y \code{admin.addr} vacío (lo
+normal), estas rutas comparten el puerto de MCP junto a
+\code{/mcp}, como una aplicación web de un solo puerto;
+entonces \code{admin.token} es obligatorio salvo
+\code{server.http.insecure}. Con \code{stdio} escuchan en
+\code{127.0.0.1:9464}. Una dirección en \code{admin.addr}
+les da siempre un listener propio.
 
 {\def\LTcaptype{none} % do not increment counter
 \begin{longtable}[]{@{}
@@ -587,8 +594,8 @@ herramienta por la sesión MCP en memoria de la consola
 \code{GET /admin/info} & versión, transporte, versión de
 esquema y configuración efectiva enmascarada \\
 \code{POST /admin/probe} & fuerza una sonda del conector \\
-\code{GET /ui/} & consola web embebida (solo en binarios con
-\code{-tags gui}) \\
+\code{GET /ui/} & consola web embebida (todo binario
+compilado tras \code{task gui}) \\
 \end{longtable}
 }
 
@@ -603,10 +610,11 @@ Misma pila que la consola del ds-agent: React 18, TanStack
 Router (rutas por fichero) y Query, Tailwind 3 con el preset
 de \code{@eunomia/ui} 0.3.0 (ymir). Se compila con
 \code{pnpm build:embed} en \code{internal/webui/dist} y el
-binario la sirve en \code{/ui/} del listener admin
-(\code{task build:gui}, o la etapa \code{gui-builder} del
-Dockerfile). En desarrollo, \code{task gui:dev} arranca Vite
-en \code{:5373} con proxy a \code{/admin}.
+binario la embebe siempre (\code{task build} compila antes
+la consola; la etapa \code{gui-builder} del Dockerfile hace
+lo mismo) y se sirve en \code{/ui/} junto a la API admin. En
+desarrollo, \code{task gui:dev} arranca Vite en \code{:5373}
+con proxy a \code{/admin}.
 
 {\def\LTcaptype{none} % do not increment counter
 \begin{longtable}[]{@{}

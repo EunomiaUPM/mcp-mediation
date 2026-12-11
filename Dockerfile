@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Multi-stage build: the React console, then static Go binaries with the console embedded (-tags gui).
+# Multi-stage build: the React console, then static Go binaries that embed it.
 
 ARG NODE_IMAGE=node:22-alpine
 ARG GO_IMAGE=golang:1.27-alpine
@@ -30,10 +30,10 @@ COPY deploy/fake-dsagent/ ./deploy/fake-dsagent/
 COPY internal/ ./internal/
 COPY --from=gui-builder /src/internal/webui/dist ./internal/webui/dist
 RUN mkdir -p /out /out/data && \
-    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -tags gui -ldflags="-s -w -X main.version=${VERSION}" -o /out/mcp-dsagent ./cmd/mcp-dsagent && \
+    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/mcp-dsagent ./cmd/mcp-dsagent && \
     GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/fake-dsagent ./deploy/fake-dsagent
 
-# Target: mcp-dsagent (MCP over Streamable HTTP on 8090, admin + console on 9464).
+# Target: mcp-dsagent (MCP at /mcp and the console at /ui/, both on port 8090).
 FROM ${RUNTIME_IMAGE} AS server
 COPY --from=go-builder /out/mcp-dsagent /usr/local/bin/mcp-dsagent
 COPY --from=go-builder --chown=65532:65532 /out/data /var/lib/mcp-dsagent
@@ -42,9 +42,8 @@ USER 65532:65532
 WORKDIR /var/lib/mcp-dsagent
 ENV MCPDS_SERVER_TRANSPORT=http \
     MCPDS_SERVER_HTTP_ADDR=0.0.0.0:8090 \
-    MCPDS_ADMIN_ADDR=0.0.0.0:9464 \
     MCPDS_STORE_DSN="file:/var/lib/mcp-dsagent/mcp-dsagent.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
-EXPOSE 8090 9464
+EXPOSE 8090
 ENTRYPOINT ["/usr/local/bin/mcp-dsagent"]
 CMD ["serve", "-c", "/etc/mcp-dsagent/config.yaml"]
 

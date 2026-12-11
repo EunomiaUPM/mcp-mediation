@@ -88,7 +88,7 @@ proveedores.
  Claude / cliente MCP ──stdio o HTTP──▶ mcp-dsagent ──API autenticada──▶ ds-agent consumidor ──DSP──▶ proveedor(es)
                                           │                                       │
                                           ├─ SQLite/Postgres (auditoría, estado)   └─ dataplane (proxy http+pull)
-                                          └─ admin :9464 (consola /ui, métricas, API admin)
+                                          └─ consola /ui, métricas y API admin (puerto MCP en HTTP, :9464 en stdio)
 \end{codeblock}
 
 Lo que hace por el LLM:
@@ -129,18 +129,18 @@ ds-agent consumidor & el conector real; en desarrollo, \texttt{task deployment:d
 \section{Compilar}
 \begin{codeblock}
 cd mcp-mediation
-task build        # bin/mcp-dsagent y bin/fake-dsagent, sin consola web
-task build:gui    # compila gui/ y la embebe: bin/mcp-dsagent sirve /ui/
+task build        # compila gui/ y luego bin/mcp-dsagent (con la consola en /ui/) y bin/fake-dsagent
+task build:go     # solo Go, reutilizando la última compilación de la consola
 bin/mcp-dsagent version
 \end{codeblock}
 
-\texttt{task build:gui} es la opción recomendada. Sin la etiqueta \code{gui} el binario funciona igual, pero
-\code{/ui/} no existe.
+La consola va siempre embebida. Necesitas \texttt{pnpm}; si compilas con \texttt{go build} sin haberla construido
+antes, el binario funciona igual pero \code{/ui/} no existe.
 
 \section{Imagen Docker}
 \begin{codeblock}
 task docker:build                 # imagen mcp-dsagent:dev (target server, distroless, consola embebida)
-task docker:up                    # demo: mcp-dsagent + ds-agent falso, puertos 8090 (MCP) y 9464 (admin)
+task docker:up                    # demo: mcp-dsagent + ds-agent falso, puerto 8090 (MCP en /mcp, consola en /ui/)
 task docker:down
 \end{codeblock}
 En el contenedor el transporte es HTTP. Variables relevantes: \code{MCPDS_SERVER_HTTP_AUTH_TOKENS} (token de los
@@ -222,8 +222,8 @@ claude mcp add dataspace --scope user \
   \item \texttt{--scope user} lo deja disponible en todos tus proyectos; \texttt{--scope project} lo escribe en un
         \code{.mcp.json} versionable del proyecto actual (Claude Code pide aprobarlo la primera vez).
   \item \code{MCPDS_ADMIN_ENABLED=false}: cada sesión de Claude lanza su propio proceso; así no compiten por el
-        puerto de administración \code{:9464}. La consola y las métricas se sirven desde un servidor aparte
-        (sección~\ref{sec:http}). Si lo dejas activo no pasa nada: el segundo proceso avisa en el log y sigue.
+        puerto de administración \code{:9464}, que es donde escucha la consola con stdio. Para tener la consola
+        siempre a mano, usa el servidor HTTP compartido (sección~\ref{sec:http}). Si lo dejas activo no pasa nada: el segundo proceso avisa en el log y sigue.
   \item Comprueba: \texttt{claude mcp list} debe mostrarlo como conectado; dentro de Claude Code, \code{/mcp} lista
         sus 11 herramientas.
 \end{itemize}
@@ -268,7 +268,8 @@ La extensión guarda su base de datos en \code{~/Library/Application Support/mcp
 Claude Desktop antes de instalar sale de los esquemas \emph{golden}.
 
 \section{Servidor HTTP compartido}\label{sec:http}
-Un único proceso de larga vida que sirve MCP en \code{:8090/mcp} y la consola en \code{:9464/ui/}:
+Un único proceso de larga vida que sirve, en el mismo puerto, MCP en \code{:8090/mcp} y la consola en
+\code{:8090/ui/} (cada uno con su token):
 \begin{codeblock}
 export MCPDS_SERVER_HTTP_AUTH_TOKENS="$(openssl rand -hex 24)"   # uno o varios, separados por comas
 export MCPDS_ADMIN_TOKEN="$(openssl rand -hex 24)"
@@ -443,8 +444,8 @@ Kubernetes. Los secretos nunca se imprimen: \texttt{config print}, \code{/admin/
 \code{store.record_args} & \code{redacted} & \code{full}, \code{redacted} (secretos fuera) o \code{hash_only} \\
 \code{store.probe_sample} & \code{5m} & cada cuánto se guarda una sonda aunque no cambie el estado \\
 \code{store.retention.invocations_days} / \code{state_days} & \code{30} / \code{90} & purga automática \\
-\code{admin.enabled}, \code{addr} & \code{true}, \code{127.0.0.1:9464} & listener de administración \\
-\code{admin.token} & vacío & token de la API admin y de la consola (vacío: sin protección) \\
+\code{admin.enabled}, \code{addr} & \code{true}, vacío & vacío: con HTTP, consola y API admin en el puerto de MCP; con stdio, \code{127.0.0.1:9464}. Una dirección: listener propio \\
+\code{admin.token} & vacío & token de la API admin y de la consola; obligatorio si comparten el puerto de MCP \\
 \code{admin.public_probes} & \code{true} & \code{/healthz}, \code{/readyz} y \code{/metrics} sin token \\
 \code{telemetry.log.level} / \code{format} & \code{info} / \code{json} & logs estructurados \\
 \code{telemetry.log.output} & \code{stderr} & \code{stderr} o un fichero; \textbf{nunca} \code{stdout} con stdio \\
@@ -601,7 +602,8 @@ Por entorno, como JSON: \texttt{MCPDS\_TOOLS\_VISUALIZATIONS='[\{\textquotedbl{}
 % ---------------------------------------------------------------------------------------------------------------
 \chapter{Consola web}
 
-Con un binario compilado con \texttt{task build:gui}, la consola está en \code{http://127.0.0.1:9464/ui/}
+Con el servidor HTTP la consola está en el mismo puerto que MCP, \code{http://localhost:8090/ui/}; con stdio, en
+\code{http://127.0.0.1:9464/ui/}
 (\code{/} redirige a ella). Si \code{admin.token} está definido, la pide al entrar y la guarda solo en esa
 pestaña del navegador.
 
@@ -624,7 +626,7 @@ aparecen como cliente \code{mcp-dsagent-console}. Ojo: \code{query_data_service}
 negocia contratos y abre transferencias de verdad.
 
 Para desarrollar la consola: \texttt{task gui:dev} (Vite en \code{http://localhost:5373}, con proxy de
-\code{/admin} al servidor en \code{:9464}).
+\code{/admin} a \code{:9464}; para otro servidor, \code{MCPDS_ADMIN_URL}).
 
 % ---------------------------------------------------------------------------------------------------------------
 \chapter{Línea de órdenes}
@@ -659,7 +661,7 @@ Todas aceptan \texttt{-c config.yaml}.
 % ---------------------------------------------------------------------------------------------------------------
 \chapter{Operación y observabilidad}
 
-\section{Endpoints de administración (\texttt{:9464})}
+\section{Endpoints de administración (puerto MCP o \texttt{:9464})}
 \begin{longtable}{p{6.2cm}p{8.6cm}}
 \toprule \textbf{Ruta} & \textbf{Descripción} \\ \midrule \endhead
 \texttt{GET /healthz} & proceso vivo \\

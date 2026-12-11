@@ -378,7 +378,11 @@ Instrumentos OTel; exportados por OTLP y/o Prometheus en `/metrics` del admin.
 Se entrega un dashboard Grafana (`deploy/grafana/mcp-dsagent.json`) que se suma al `agents.json` del stack de
 `ds-protocol`.
 
-### 8.4 Admin HTTP (`admin.addr`, def. `127.0.0.1:9464`)
+### 8.4 Admin HTTP (`admin.addr`)
+
+Con transporte `http` y `admin.addr` vacío (lo normal), estas rutas comparten el puerto de MCP junto a `/mcp`, como
+una aplicación web de un solo puerto; entonces `admin.token` es obligatorio salvo `server.http.insecure`. Con `stdio`
+escuchan en `127.0.0.1:9464`. Una dirección en `admin.addr` les da siempre un listener propio.
 
 | Ruta | Descripción |
 |---|---|
@@ -393,14 +397,15 @@ Se entrega un dashboard Grafana (`deploy/grafana/mcp-dsagent.json`) que se suma 
 | `POST /admin/tools/{name}/call` | llama a una herramienta por la sesión MCP en memoria de la consola (auditada) |
 | `GET /admin/info` | versión, transporte, versión de esquema y configuración efectiva enmascarada |
 | `POST /admin/probe` | fuerza una sonda del conector |
-| `GET /ui/` | consola web embebida (solo en binarios con `-tags gui`) |
+| `GET /ui/` | consola web embebida (todo binario compilado tras `task gui`) |
 
 Protegido con `admin.token` (bearer) salvo `healthz`/`readyz`/`metrics` si `admin.public_probes: true`.
 
 ### 8.5 Consola web (`gui/`)
 Misma pila que la consola del ds-agent: React 18, TanStack Router (rutas por fichero) y Query, Tailwind 3 con el
 preset de `@eunomia/ui` 0.3.0 (ymir). Se compila con `pnpm build:embed` en `internal/webui/dist` y el binario la
-sirve en `/ui/` del listener admin (`task build:gui`, o la etapa `gui-builder` del Dockerfile). En desarrollo,
+embebe siempre (`task build` compila antes la consola; la etapa `gui-builder` del Dockerfile hace lo mismo) y se sirve
+en `/ui/` junto a la API admin. En desarrollo,
 `task gui:dev` arranca Vite en `:5373` con proxy a `/admin`.
 
 | Página | Contenido |

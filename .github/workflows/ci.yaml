@@ -90,4 +90,4 @@ jobs:
           cache: true
 
       - name: Build with the console embedded
-        run: CGO_ENABLED=0 go build -trimpath -tags gui -o bin/mcp-dsagent ./cmd/mcp-dsagent
+        run: CGO_ENABLED=0 go build -trimpath -o bin/mcp-dsagent ./cmd/mcp-dsagent

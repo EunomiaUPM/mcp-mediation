@@ -432,6 +432,18 @@ def. \code{true}).
   responde 404 (\code{not_found}, no reintentable).
 \end{itemize}
 
+\textbf{Visualización (RF-50, RF-51).} Si el proveedor
+publica \code{eunomia:visualization} en el dataset o la
+distribución, o la configuración tiene una regla en
+\code{tools.visualizations}, la respuesta incluye
+\code{visualization} (\code{chart}, \code{x}, \code{y},
+\code{unit}, \code{title}, \code{columns}, \code{labels},
+\code{rows}, \code{source}). La herramienta lleva
+\code{_meta.ui.resourceUri = ui://mcp-dsagent/data-view}:
+los clientes con MCP Apps pintan el resultado como tabla y
+gráfico, y desde la vista pueden cargar todas las filas,
+cerrar la transferencia o elegir distribución.
+
 \section{\texorpdfstring{\texttt{stop\_transfer}}{}}\label{stop_transfer}
 
 Idempotente: sobre una transferencia ya

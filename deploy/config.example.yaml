@@ -128,7 +128,9 @@ store:
 
 admin:
   enabled: true
-  addr: 127.0.0.1:9464
+  # Empty: under http the console, admin API, probes and metrics share the MCP port; under stdio they listen
+  # on 127.0.0.1:9464. Set an address to give them a listener of their own.
+  addr: ""
   token: ""
   public_probes: true
 

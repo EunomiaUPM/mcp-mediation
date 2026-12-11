@@ -311,7 +311,7 @@ func SetDefaults(v *viper.Viper) {
 		"store.retention.invocations_days":       30,
 		"store.retention.state_days":             90,
 		"admin.enabled":                          true,
-		"admin.addr":                             "127.0.0.1:9464",
+		"admin.addr":                             "",
 		"admin.token":                            "",
 		"admin.public_probes":                    true,
 		"telemetry.log.level":                    "info",
@@ -516,6 +516,25 @@ func (c *Config) resolveSecretFiles() error {
 }
 
 // Validate checks values that would otherwise fail late or insecurely.
+// DefaultAdminAddr is where the console listens under stdio when admin.addr is empty.
+const DefaultAdminAddr = "127.0.0.1:9464"
+
+// AdminShared reports whether the console and admin API are served on the MCP HTTP listener.
+func (c *Config) AdminShared() bool {
+	return c.Admin.Enabled && c.Server.Transport == "http" && c.Admin.Addr == ""
+}
+
+// AdminAddr is the address of a separate admin listener, or "" when there is none.
+func (c *Config) AdminAddr() string {
+	switch {
+	case !c.Admin.Enabled || c.AdminShared():
+		return ""
+	case c.Admin.Addr == "":
+		return DefaultAdminAddr
+	}
+	return c.Admin.Addr
+}
+
 func (c *Config) Validate() error {
 	var errs []error
 	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
@@ -542,6 +561,10 @@ func (c *Config) Validate() error {
 		default:
 			add("server.http.auth.mode must be bearer, jwt or none")
 		}
+	}
+	if c.AdminShared() && c.Admin.Token == "" && !c.Server.HTTP.Insecure {
+		add("admin.token is required when the console shares the MCP listener: set it, give admin.addr its own " +
+			"address or set server.http.insecure=true")
 	}
 	if u, err := url.Parse(c.Connector.BaseURL); err != nil || u.Scheme == "" || u.Host == "" {
 		add("connector.base_url must be an absolute URL, got %q", c.Connector.BaseURL)
