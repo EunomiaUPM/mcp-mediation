@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -212,7 +213,10 @@ func (a *App) HTTPHandler() (http.Handler, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	mux.Handle(a.Config.Server.HTTP.Path, h)
+	// Some clients (ChatGPT's connector scan, MCP Inspector) call the endpoint with a trailing slash.
+	base := strings.TrimRight(a.Config.Server.HTTP.Path, "/")
+	mux.Handle(base, h)
+	mux.Handle(base+"/{$}", h)
 	if a.Config.AdminShared() {
 		mux.Handle("/", a.Admin.Handler())
 	}

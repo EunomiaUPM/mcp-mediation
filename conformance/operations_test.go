@@ -471,9 +471,27 @@ func TestT_RF_40_ConsoleSharesMCPPort(t *testing.T) {
 		{"GET", "/admin/status", "adm", 200},
 		{"POST", "/mcp", "", 401},
 		{"POST", "/mcp", "adm", 401},
+		{"POST", "/mcp/", "", 401},
+		{"POST", "/mcp/x", "mcp-token", 404},
 	} {
 		if got := status(c.method, c.path, c.tok); got != c.want {
 			t.Errorf("%s %s with %q: %d, want %d", c.method, c.path, c.tok, got, c.want)
+		}
+	}
+	// The trailing-slash form reaches the same MCP endpoint.
+	for _, path := range []string{"/mcp", "/mcp/"} {
+		req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(
+			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Authorization", "Bearer mcp-token")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 200 || resp.Header.Get("Mcp-Session-Id") == "" {
+			t.Errorf("initialize on %s: %d, session %q", path, resp.StatusCode, resp.Header.Get("Mcp-Session-Id"))
 		}
 	}
 	if e.app.Config.AdminAddr() != "" {
