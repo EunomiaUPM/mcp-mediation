@@ -8,7 +8,12 @@ import { routeTree } from "./routeTree.gen";
 import "./index.css";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: (n, err) => n < 2 && (err as { status?: number }).status !== 401 } },
+  defaultOptions: {
+    queries: {
+      staleTime: 1500,
+      retry: (n, err) => n < 2 && (err as { status?: number }).status !== 401,
+    },
+  },
   mutationCache: new MutationCache({
     onError: (error, _v, _c, mutation) => {
       if (!mutation.options.onError) toast.error(error.message);
@@ -20,6 +25,7 @@ const router = createRouter({
   routeTree,
   context: { queryClient },
   basepath: import.meta.env.BASE_URL.replace(/\/$/, "") || "/",
+  defaultPendingMs: Infinity,
   defaultPreload: "intent",
   defaultErrorComponent: GeneralErrorComponent,
 });

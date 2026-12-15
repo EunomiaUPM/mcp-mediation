@@ -2,7 +2,7 @@
 import { ArrowLeftRight, Gauge, Info, Plug, ScrollText, Wrench } from "lucide-react";
 import { AppShellSidebar, type NavGroup } from "@eunomia/ui";
 
-const NAV_GROUPS: NavGroup[] = [
+export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Mediation",
     items: [

@@ -1,18 +1,19 @@
+import { AdminWorkspace } from "@eunomia/ui";
 // Root layout: admin-token gate, then the ds-agent style shell (sidebar, header, toasts).
 import { useEffect, useState } from "react";
-import type { QueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import {
   AppShellHeader,
+  QuickNavigation,
   GeneralErrorComponent,
-  GlobalLoadingIndicator,
   NavigationProvider,
   SidebarInset,
   SidebarProvider,
   Toaster,
 } from "@eunomia/ui";
-import { Sidebar } from "@/components/Sidebar";
+import { Sidebar, NAV_GROUPS } from "@/components/Sidebar";
 import { TokenSignIn } from "@/components/TokenSignIn";
 import { adminToken, api, ApiError, UNAUTHORIZED } from "@/lib/api";
 
@@ -23,13 +24,30 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 type Gate = "checking" | "open" | "signin";
 
-const ROUTE_LABELS = { invocations: "Invocations", operations: "Operations", tools: "Tools", connector: "Connection", server: "Server" };
+const ROUTE_LABELS = {
+  invocations: "Invocations",
+  operations: "Operations",
+  tools: "Tools",
+  connector: "Connection",
+  server: "Server",
+};
 
 function RootComponent() {
+  const client = useQueryClient();
   const [gate, setGate] = useState<Gate>("checking");
   const [reason, setReason] = useState<string>();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
+  useEffect(() => {
+    document.title =
+      (NAV_GROUPS.flatMap((group) => group.items).find(
+        (item) => pathname === item.url || pathname.startsWith(item.url + "/"),
+      )?.title ?? "Overview") + " · MCP Mediator";
+  }, [pathname]);
+  useEffect(() => {
+    if (gate === "open") client.setQueryData(["console-ready"], true);
+    else if (gate === "signin") client.clear();
+  }, [client, gate]);
   useEffect(() => {
     // The admin API may run without a token (admin.token empty): probe before asking for one.
     api
@@ -66,21 +84,25 @@ function RootComponent() {
           <AppShellHeader
             activePath={pathname}
             routeLabels={ROUTE_LABELS}
+            rightActionsSlot={<QuickNavigation groups={NAV_GROUPS} />}
             rootBreadcrumb={{ label: "Console", href: "/" }}
-            user={signedIn ? { userId: "admin", username: "Admin token", role: "/admin", root: true } : null}
+            user={
+              signedIn
+                ? { userId: "admin", username: "Admin token", role: "/admin", root: true }
+                : null
+            }
             onSignOut={() => {
               adminToken.clear();
               setReason(undefined);
               setGate("signin");
             }}
           />
-          <div className="flex h-full w-full min-w-0 flex-1 flex-col items-start justify-start gap-4 px-3 pb-4 pt-1">
+          <AdminWorkspace>
             <Outlet />
-          </div>
+          </AdminWorkspace>
         </SidebarInset>
       </SidebarProvider>
       <Toaster richColors />
-      <GlobalLoadingIndicator />
     </NavigationProvider>
   );
 }

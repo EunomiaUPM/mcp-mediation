@@ -1,22 +1,42 @@
+import { preparePage, QueryPanel } from "@eunomia/ui";
 // Tool playground: the schema of one tool and a form to call it through the audited console session.
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Play, RotateCcw } from "lucide-react";
-import { Badge, Button, InfoList, JsonViewer, PageHeader, PageLayout, PageSection, Textarea } from "@eunomia/ui";
+import {
+  Badge,
+  Button,
+  InfoList,
+  JsonViewer,
+  PageHeader,
+  PageLayout,
+  PageSection,
+  Textarea,
+} from "@eunomia/ui";
 import { ToolHints } from "@/components/ToolHints";
 import { api, queries } from "@/lib/api";
 import { exampleArgs } from "@/lib/schemaForm";
 import type { JsonSchema, ToolCallResult } from "@/lib/types";
 
 export const Route = createFileRoute("/tools/$name")({
-  validateSearch: (s: Record<string, unknown>): { args?: string } => (typeof s.args === "string" ? { args: s.args } : {}),
+  validateSearch: (s: Record<string, unknown>): { args?: string } =>
+    typeof s.args === "string" ? { args: s.args } : {},
+  loader: ({ context: { queryClient } }) => {
+    if (queryClient.getQueryData(["console-ready"]))
+      return preparePage(Promise.all([queryClient.prefetchQuery(queries.tools())]));
+  },
   component: ToolPlayground,
 });
 
 function typeOf(s: JsonSchema): string {
-  const t = Array.isArray(s.type) ? s.type.filter((x) => x !== "null").join(" | ") : (s.type ?? "any");
-  const range = s.minimum !== undefined || s.maximum !== undefined ? ` ${s.minimum ?? ""}–${s.maximum ?? ""}` : "";
+  const t = Array.isArray(s.type)
+    ? s.type.filter((x) => x !== "null").join(" | ")
+    : (s.type ?? "any");
+  const range =
+    s.minimum !== undefined || s.maximum !== undefined
+      ? ` ${s.minimum ?? ""}–${s.maximum ?? ""}`
+      : "";
   return s.enum ? s.enum.map(String).join(" | ") : t + range;
 }
 
@@ -69,6 +89,15 @@ function ToolPlayground() {
   const required = new Set(tool?.inputSchema?.required ?? []);
   const meta = (result?.result?.meta ?? {}) as { invocation_id?: string };
 
+  if (!tools.data)
+    return (
+      <PageLayout>
+        <PageHeader title={name} />
+        <QueryPanel pending={tools.isPending} failed={tools.isError} retry={tools.refetch}>
+          {null}
+        </QueryPanel>
+      </PageLayout>
+    );
   return (
     <PageLayout>
       <PageHeader
@@ -80,7 +109,9 @@ function ToolPlayground() {
       <div className="grid w-full gap-4 xl:grid-cols-5">
         <div className="flex flex-col gap-4 xl:col-span-2">
           <PageSection title="What it does">
-            <p className="whitespace-pre-line text-sm leading-relaxed text-foreground-200">{tool?.description ?? "…"}</p>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-foreground-200">
+              {tool?.description ?? "…"}
+            </p>
           </PageSection>
           <PageSection title="Arguments">
             {props.length === 0 ? (
@@ -108,7 +139,11 @@ function ToolPlayground() {
             title="Try it"
             action={
               <div className="flex gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setText(JSON.stringify(exampleArgs(tool?.inputSchema), null, 2))}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setText(JSON.stringify(exampleArgs(tool?.inputSchema), null, 2))}
+                >
                   <RotateCcw /> Reset
                 </Button>
                 <Button size="sm" onClick={submit} disabled={run.isPending}>
@@ -129,11 +164,14 @@ function ToolPlayground() {
             />
             <p className="mt-2 text-2xs text-foreground-400">
               {parseError ? (
-                <span className="text-danger-700 dark:text-danger-300">Invalid JSON: {parseError}</span>
+                <span className="text-danger-700 dark:text-danger-300">
+                  Invalid JSON: {parseError}
+                </span>
               ) : (
                 <>
-                  Runs through the same validation, rate limit and audit as an MCP client (client “mcp-dsagent-console”). ⌘/Ctrl + Enter
-                  to run. Tools that read data may negotiate a contract and start a transfer.
+                  Runs through the same validation, rate limit and audit as an MCP client (client
+                  “mcp-dsagent-console”). ⌘/Ctrl + Enter to run. Tools that read data may negotiate
+                  a contract and start a transfer.
                 </>
               )}
             </p>
@@ -144,11 +182,17 @@ function ToolPlayground() {
               action={
                 <div className="flex items-center gap-2">
                   <Badge variant="status" state={result.is_error ? "danger" : "success"}>
-                    {result.is_error ? String((result.result.error as { code?: string })?.code ?? "error") : "ok"}
+                    {result.is_error
+                      ? String((result.result.error as { code?: string })?.code ?? "error")
+                      : "ok"}
                   </Badge>
                   <span className="text-2xs text-foreground-400">{result.ms} ms</span>
                   {meta.invocation_id && (
-                    <Link to="/invocations/$id" params={{ id: meta.invocation_id }} className="text-2xs text-brand-sky hover:underline">
+                    <Link
+                      to="/invocations/$id"
+                      params={{ id: meta.invocation_id }}
+                      className="text-2xs text-brand-sky hover:underline"
+                    >
                       audit entry
                     </Link>
                   )}
