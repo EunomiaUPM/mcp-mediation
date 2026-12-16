@@ -235,7 +235,8 @@ services:
       MCPDS_CONNECTOR_BASE_URL: http://consumer:1100
       MCPDS_CONNECTOR_PEERS: '[{"alias":"weather-provider","url":"http://provider:1200","description":"Example provider publishing daily weather for Madrid"}]'
       MCPDS_CONNECTOR_DATAPLANE_ALLOWED_HOSTS: consumer,provider
-      MCPDS_SERVER_HTTP_AUTH_TOKENS: ${MCPDS_TOKEN:-dataspace-example-token}
+      #MCPDS_SERVER_HTTP_AUTH_TOKENS: ${MCPDS_TOKEN:-dataspace-example-token}
+      MCPDS_SERVER_HTTP_INSECURE: "true"
       MCPDS_ADMIN_TOKEN: ${MCPDS_ADMIN_TOKEN:-dataspace-example-admin}
       MCPDS_TELEMETRY_LOG_LEVEL: ${MCPDS_LOG_LEVEL:-info}
       # Rendering hint for the weather dataset (the ds-agent catalog does not keep eunomia:visualization yet).

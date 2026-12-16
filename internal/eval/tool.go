@@ -85,13 +85,15 @@ func ToolCommand() *cobra.Command {
 
 // AutopilotCommand approves this MCP's negotiations on a provider ds-agent until interrupted (dev and tests only).
 func AutopilotCommand() *cobra.Command {
-	var url string
-	cmd := &cobra.Command{Use: "autopilot", Short: "Act as the provider operator: agree and finalize incoming negotiations (dev only)",
+	var provider, consumer, initiator string
+	cmd := &cobra.Command{Use: "autopilot", Short: "Act as the provider operator for this MCP's negotiations only (dev only)",
 		RunE: func(c *cobra.Command, _ []string) error {
-			NewAutopilot(url, c.ErrOrStderr()).Run(c.Context())
+			NewAutopilot(provider, consumer, initiator, c.ErrOrStderr()).Run(c.Context())
 			return nil
 		}}
-	cmd.Flags().StringVar(&url, "provider-url", "http://127.0.0.1:1200", "provider ds-agent base URL")
+	cmd.Flags().StringVar(&provider, "provider-url", "http://127.0.0.1:1200", "provider ds-agent base URL")
+	cmd.Flags().StringVar(&consumer, "consumer-url", "http://127.0.0.1:1100", "consumer ds-agent the MCP talks to")
+	cmd.Flags().StringVar(&initiator, "initiator", "mcp", "eunomia:agent tag of the processes to approve")
 	return cmd
 }
 

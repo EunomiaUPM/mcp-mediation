@@ -1,0 +1,16 @@
+{
+  "experiment": "exp1-conformance",
+  "timestamp_utc": "2026-12-15T11:56:40Z",
+  "go_version": "go version go1.27.5 darwin/arm64",
+  "git_commit": "5a6af59",
+  "go_vet_passed": true,
+  "race_detector_enabled": true,
+  "total_tests_passed": 102,
+  "total_tests_failed": 0,
+  "conformance_package_tests_passed": 49,
+  "all_requirement_tests_passed": 72,
+  "golden_schema_test_passed": true,
+  "core_coverage_percent": 83.5,
+  "repository_coverage_percent": 49.6,
+  "traceability_summary": "48 of 48 requirements are verified by a test or a build task."
+}

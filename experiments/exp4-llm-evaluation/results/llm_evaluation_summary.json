@@ -1,0 +1,307 @@
+{
+  "experiment": "exp4-llm-evaluation",
+  "timestamp_utc": "2026-12-15T12:13:21Z",
+  "llm_client": "Claude Code CLI (MCP Streamable HTTP, built-in tools disabled)",
+  "model": "claude-sonnet-5-5",
+  "turns": [
+    {
+      "turn": 1,
+      "duration_ms": 3157,
+      "duration_api_ms": 3048,
+      "num_turns": 3,
+      "is_error": false,
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 5754,
+        "cache_read_input_tokens": 13578,
+        "output_tokens": 326,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 5754,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 230,
+            "cache_read_input_tokens": 9141,
+            "cache_creation_input_tokens": 1050,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 1050
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "result_excerpt": "**Reachable providers:** one, `weather-provider` (nick `provider`). It's onboarded, and its DSP address is `http://provider:1200/dsp/current`. Its description is \"Example provider publishing daily weather for Madrid\".\n\n**Datasets from weather-provider** (1 in total):\n\n| Identifier | Title | Distribution format |\n|---|---|---|\n| `urn:dataset:madrid-daily-weather` | Madrid daily weather | http+pull |\n\nThe dataset has synthetic daily weather for Madrid, covering 100 days from 2026-06-01. It includes temperature (mean, max and min), rain, humidity and wind. It has one offer and one readable distri"
+    },
+    {
+      "turn": 2,
+      "duration_ms": 5783,
+      "duration_api_ms": 6783,
+      "num_turns": 2,
+      "is_error": false,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 1424,
+        "cache_read_input_tokens": 20690,
+        "output_tokens": 500,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 1424,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 354,
+            "cache_read_input_tokens": 10499,
+            "cache_creation_input_tokens": 1116,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 1116
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "result_excerpt": "The highest maximum temperature that week was **39.5 \u00b0C on 2026-08-05**.\n\nThe provider returned exactly 7 rows, one for each day from 2026-08-01 to 2026-08-07, so the date filter worked. The daily `temperature_max_c` values were:\n\n| Date | temperature_max_c (\u00b0C) |\n|---|---|\n| 2026-08-01 | 37.2 |\n| 2026-08-02 | 36.7 |\n| 2026-08-03 | 35.0 |\n| 2026-08-04 | 36.0 |\n| 2026-08-05 | **39.5** |\n| 2026-08-06 | 36.3 |\n| 2026-08-07 | 35.3 |\n\nThis query negotiated a new contract and opened a transfer. The agreement is `urn:agreement:14897f17-feaa-4f4b-98ac-5dc894bf990b`, and the transfer is `urn:transfer-p"
+    },
+    {
+      "turn": 3,
+      "duration_ms": 4606,
+      "duration_api_ms": 11262,
+      "num_turns": 2,
+      "is_error": false,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 3152,
+        "cache_read_input_tokens": 23646,
+        "output_tokens": 597,
+        "output_tokens_details": {
+          "thinking_tokens": 109
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 3152,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 445,
+            "cache_read_input_tokens": 12031,
+            "cache_creation_input_tokens": 2736,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 2736
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "result_excerpt": "July 2026 had **34.1 mm** of total rainfall, and the wettest day was **2026-07-14 with 6.0 mm**.\n\nI reused the open transfer, so no new contract was needed. The provider returned 31 rows, one for each day of July.\n\nRain fell on 10 days:\n\n| Date | rain_mm |\n|---|---|\n| 07-03 | 2.3 |\n| 07-04 | 3.9 |\n| 07-09 | 0.1 |\n| 07-10 | 4.6 |\n| 07-14 | **6.0** |\n| 07-22 | 4.2 |\n| 07-23 | 4.1 |\n| 07-24 | 5.7 |\n| 07-27 | 0.3 |\n| 07-30 | 2.9 |\n\nThe other 21 days had no rain. I added the total up by hand from the returned rows. The transfer `urn:transfer-process:cbde5908-a3a4-4f9b-bee3-885c84105c3b` is still op"
+    },
+    {
+      "turn": 4,
+      "duration_ms": 2879,
+      "duration_api_ms": 14004,
+      "num_turns": 2,
+      "is_error": false,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 1113,
+        "cache_read_input_tokens": 30035,
+        "output_tokens": 320,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 1113,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 211,
+            "cache_read_input_tokens": 15268,
+            "cache_creation_input_tokens": 612,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 612
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "result_excerpt": "The dataspace returned a `not_found` error, and it isn't retryable.\n\n- **Underlying call:** `POST /dsp/current/catalog/rpc/setup-dataset-request` returned **403 Forbidden**. The message was \"no access to this at did:jwk:\u2026\", with the provider's DID truncated.\n- **Hint:** \"the provider has no servable resource for this request; check the id with list_datasets\".\n\nThe provider answers 403 for a dataset it doesn't serve, so a missing dataset and a dataset you can't access look the same. The only dataset `weather-provider` lists is `urn:dataset:madrid-daily-weather`."
+    }
+  ],
+  "audit_invocations_count": 5,
+  "audit_upstream_calls_count": 30,
+  "audit_invocations": [
+    {
+      "id": "01M9WSXN6QK9HH6VZBCQZQVDJA",
+      "session_id": "KTCSVUJIDGPWKXPA4FZSKXHJMM",
+      "client_name": "claude-code",
+      "client_version": "2.1.345",
+      "transport": "http",
+      "tool": "list_providers",
+      "args": "{}",
+      "args_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "status": "ok",
+      "result_summary": "1 providers",
+      "result_bytes": 800,
+      "truncated": false,
+      "upstream_count": 1,
+      "connector_state": "UP",
+      "started_at": "2026-12-15T12:13:02.039764Z",
+      "finished_at": "2026-12-15T12:13:02.046432Z",
+      "duration_ms": 6
+    },
+    {
+      "id": "01M9WSXN6TAVDZY4XXD2552FC7",
+      "session_id": "KTCSVUJIDGPWKXPA4FZSKXHJMM",
+      "client_name": "claude-code",
+      "client_version": "2.1.345",
+      "transport": "http",
+      "tool": "list_datasets",
+      "args": "{\"provider\":\"weather-provider\"}",
+      "args_hash": "553b5d1833951583c0e23e47d44444bbe3fe9642e9996d62b91b03666b2bf3ce",
+      "status": "ok",
+      "result_summary": "1 datasets",
+      "result_bytes": 598,
+      "truncated": false,
+      "upstream_count": 3,
+      "connector_state": "UP",
+      "started_at": "2026-12-15T12:13:02.042927Z",
+      "finished_at": "2026-12-15T12:13:02.055947Z",
+      "duration_ms": 13
+    },
+    {
+      "id": "01M9WSXS5D5EKCP307FMPB4XC7",
+      "session_id": "WH54EJU6KO37Z2CBB66PJFPLFM",
+      "client_name": "claude-code",
+      "client_version": "2.1.345",
+      "transport": "http",
+      "tool": "query_data_service",
+      "args": "{\"dataset_id\":\"urn:dataset:madrid-daily-weather\",\"params\":{\"from\":\"2026-08-01\",\"to\":\"2026-08-07\"},\"provider\":\"weather-provider\"}",
+      "args_hash": "d75b1314f4c5e8a1dccabb337d21232cddca81679f1697744b16c682930a5616",
+      "status": "ok",
+      "result_summary": "7 data, status=ok, 6 steps",
+      "result_bytes": 1749,
+      "truncated": false,
+      "upstream_count": 22,
+      "connector_state": "UP",
+      "started_at": "2026-12-15T12:13:06.093695Z",
+      "finished_at": "2026-12-15T12:13:08.051705Z",
+      "duration_ms": 1957
+    },
+    {
+      "id": "01M9WSXZTP6SQJWW257D37A2T4",
+      "session_id": "HRGV5OW3FEDFAUGUW7OIEH3E3Z",
+      "client_name": "claude-code",
+      "client_version": "2.1.345",
+      "transport": "http",
+      "tool": "query_data_service",
+      "args": "{\"params\":{\"from\":\"2026-07-01\",\"to\":\"2026-07-31\"},\"transfer_id\":\"urn:transfer-process:cbde5908-a3a4-4f9b-bee3-885c84105c3b\"}",
+      "args_hash": "36a850c647e2ffea5495e0590a5c95dfd4a3a52567e625f4e60cdd920cdde3e4",
+      "status": "ok",
+      "result_summary": "31 data, status=ok, 1 steps",
+      "result_bytes": 4562,
+      "truncated": false,
+      "upstream_count": 2,
+      "connector_state": "UP",
+      "started_at": "2026-12-15T12:13:12.917998Z",
+      "finished_at": "2026-12-15T12:13:12.936351Z",
+      "duration_ms": 18
+    },
+    {
+      "id": "01M9WSY4PF3TRH13EP21RMHDKF",
+      "session_id": "ZZ2Q5NNVVGETC7NKTSTTPMO72L",
+      "client_name": "claude-code",
+      "client_version": "2.1.345",
+      "transport": "http",
+      "tool": "get_dataset_metadata",
+      "args": "{\"dataset_id\":\"urn:dataset:nonexistent-sensor-999\",\"provider\":\"weather-provider\"}",
+      "args_hash": "46251388524832f18d7ddc2575bc94dc5565d5f8c8b0f855dc397e5f33f899a6",
+      "status": "error",
+      "error_code": "not_found",
+      "error_message": "POST /dsp/current/catalog/rpc/setup-dataset-request -> 403: Forbidden Error: no access to this at did:jwk:eyJlIjoiQVFBQiIsImt0eSI6IlJTQSIsIm4iOiJ2UFV3bEVyS09BQnR4eW1TNFRGeV9jd2YxczgxR3VNSXNlMlNoS1NkdHgyXzZEamh0X2JrZHVIX3AzY1VraVNzbTdQdFRyZ184MTVRUHNid1dENkJmbWk4OVhvV21ZTUhqSXI2Q1VPdUk2M2JSY09FakVmMnpvWEJockMtR2ViRS1qSk5zNTFQWTZ0MUYwWFIzMTVLczlqLWdHSzZ1MGxTSXMySkdXWFBxVFV2QnlTVzhpeE5MNzBjaHM4OXItZnRvZDRDakg2Mnlod2IzYk1WeWxrTjNIYnZWQVlkRXRpM1FnUXlwRFRNMTViSl\u2026",
+      "result_bytes": 698,
+      "truncated": false,
+      "upstream_count": 2,
+      "connector_state": "UP",
+      "started_at": "2026-12-15T12:13:17.903983Z",
+      "finished_at": "2026-12-15T12:13:17.918237Z",
+      "duration_ms": 14
+    }
+  ],
+  "audit_operations": [
+    {
+      "id": "urn:negotiation-process:2182440e-1df0-4423-bdd0-3de5c14a059e",
+      "kind": "negotiation",
+      "provider_did": "did:jwk:eyJlIjoiQVFBQiIsImt0eSI6IlJTQSIsIm4iOiJ2UFV3bEVyS09BQnR4eW1TNFRGeV9jd2YxczgxR3VNSXNlMlNoS1NkdHgyXzZEamh0X2JrZHVIX3AzY1VraVNzbTdQdFRyZ184MTVRUHNid1dENkJmbWk4OVhvV21ZTUhqSXI2Q1VPdUk2M2JSY09FakVmMnpvWEJockMtR2ViRS1qSk5zNTFQWTZ0MUYwWFIzMTVLczlqLWdHSzZ1MGxTSXMySkdXWFBxVFV2QnlTVzhpeE5MNzBjaHM4OXItZnRvZDRDakg2Mnlod2IzYk1WeWxrTjNIYnZWQVlkRXRpM1FnUXlwRFRNMTViSlVvUy1hZlZRUGRIMlYxbXA3X2FJY2FEUEhTVG1xMUhZQTgxc01lZm9mNTdfRFJWQUxrcXBSTzVEa2hSOTFfeEZqQXRCODEtSnRySHN2c19HZ0lvN24yUnh6MGZScnV4VkNQWlBtVVRDMncifQ",
+      "dataset_id": "urn:dataset:madrid-daily-weather",
+      "offer_id": "urn:odrl-policy:c7dc9bd9-29ec-4f18-9579-6b2b784f2ae2",
+      "agreement_id": "urn:agreement:14897f17-feaa-4f4b-98ac-5dc894bf990b",
+      "state": "FINALIZED",
+      "initiator": "mcp",
+      "invocation_id": "01M9WSXS5D5EKCP307FMPB4XC7",
+      "created_at": "2026-12-15T12:13:06.163864Z",
+      "updated_at": "2026-12-15T12:13:07.70793Z",
+      "closed_at": "2026-12-15T12:13:07.709805Z"
+    },
+    {
+      "id": "urn:transfer-process:cbde5908-a3a4-4f9b-bee3-885c84105c3b",
+      "kind": "transfer",
+      "provider_did": "did:jwk:eyJlIjoiQVFBQiIsImt0eSI6IlJTQSIsIm4iOiJ2UFV3bEVyS09BQnR4eW1TNFRGeV9jd2YxczgxR3VNSXNlMlNoS1NkdHgyXzZEamh0X2JrZHVIX3AzY1VraVNzbTdQdFRyZ184MTVRUHNid1dENkJmbWk4OVhvV21ZTUhqSXI2Q1VPdUk2M2JSY09FakVmMnpvWEJockMtR2ViRS1qSk5zNTFQWTZ0MUYwWFIzMTVLczlqLWdHSzZ1MGxTSXMySkdXWFBxVFV2QnlTVzhpeE5MNzBjaHM4OXItZnRvZDRDakg2Mnlod2IzYk1WeWxrTjNIYnZWQVlkRXRpM1FnUXlwRFRNMTViSlVvUy1hZlZRUGRIMlYxbXA3X2FJY2FEUEhTVG1xMUhZQTgxc01lZm9mNTdfRFJWQUxrcXBSTzVEa2hSOTFfeEZqQXRCODEtSnRySHN2c19HZ0lvN24yUnh6MGZScnV4VkNQWlBtVVRDMncifQ",
+      "dataset_id": "urn:dataset:madrid-daily-weather",
+      "agreement_id": "urn:agreement:14897f17-feaa-4f4b-98ac-5dc894bf990b",
+      "state": "STARTED",
+      "initiator": "mcp",
+      "invocation_id": "01M9WSXS5D5EKCP307FMPB4XC7",
+      "created_at": "2026-12-15T12:13:07.779761Z",
+      "updated_at": "2026-12-15T12:13:08.0378Z"
+    }
+  ],
+  "dataplane_tokens_checked_count": 1,
+  "token_leaks_in_llm_transcript": 0,
+  "token_leaks_in_sqlite_db": 0
+}

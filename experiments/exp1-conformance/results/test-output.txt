@@ -1,0 +1,247 @@
+=== RUN   TestT_RF_41_CLICommands
+migrations applied: sqlite file:/var/folders/9r/sd92rccj2_xbk8nkg4v7dcm00000gn/T/TestT_RF_41_CLICommands1949301251/001/m.db
+--- PASS: TestT_RF_41_CLICommands (0.03s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/cmd/mcp-dsagent	3.803s
+=== RUN   TestT_RF_12_DiscoveryIsPagedAndFiltered
+--- PASS: TestT_RF_12_DiscoveryIsPagedAndFiltered (0.18s)
+=== RUN   TestT_RF_13_ProvidersByAliasOrDID
+--- PASS: TestT_RF_13_ProvidersByAliasOrDID (0.13s)
+=== RUN   TestT_RF_14_NegotiateDrivesToAgreementAndTagsInitiator
+--- PASS: TestT_RF_14_NegotiateDrivesToAgreementAndTagsInitiator (0.11s)
+=== RUN   TestT_RF_14_SlowProviderReturnsPending
+--- PASS: TestT_RF_14_SlowProviderReturnsPending (1.12s)
+=== RUN   TestT_RF_14_ProviderOfferIsAcceptedAndRejectionReported
+--- PASS: TestT_RF_14_ProviderOfferIsAcceptedAndRejectionReported (0.11s)
+=== RUN   TestT_RF_15_StartTransferReachesStarted
+--- PASS: TestT_RF_15_StartTransferReachesStarted (0.12s)
+=== RUN   TestT_RF_16_QueryReadsThroughDataplaneWithoutExposingToken
+--- PASS: TestT_RF_16_QueryReadsThroughDataplaneWithoutExposingToken (0.18s)
+=== RUN   TestT_RF_17_WithoutAutoContractQueryAsksFirst
+--- PASS: TestT_RF_17_WithoutAutoContractQueryAsksFirst (0.09s)
+=== RUN   TestT_RF_18_QueryChainsContractAndTransfer
+--- PASS: TestT_RF_18_QueryChainsContractAndTransfer (0.15s)
+=== RUN   TestT_RF_18_SeveralPullDistributionsAskWhichOne
+--- PASS: TestT_RF_18_SeveralPullDistributionsAskWhichOne (0.13s)
+=== RUN   TestT_RF_16_StoppedTransferIsNotReadable
+--- PASS: TestT_RF_16_StoppedTransferIsNotReadable (0.12s)
+=== RUN   TestT_RF_16_DataServiceErrorsAreReported
+--- PASS: TestT_RF_16_DataServiceErrorsAreReported (0.10s)
+=== RUN   TestT_RNF_02_NoPolicyDecisionsInTheMCP
+--- PASS: TestT_RNF_02_NoPolicyDecisionsInTheMCP (0.14s)
+=== RUN   TestT_RNF_08_EncodedTraversalIsRejected
+--- PASS: TestT_RNF_08_EncodedTraversalIsRejected (0.08s)
+=== RUN   TestT_RF_16_MaxRowsKeepsAnswersSmall
+--- PASS: TestT_RF_16_MaxRowsKeepsAnswersSmall (0.10s)
+=== RUN   TestT_RF_16_StopIsIdempotentAndClosedTransferFallsBack
+--- PASS: TestT_RF_16_StopIsIdempotentAndClosedTransferFallsBack (0.19s)
+=== RUN   TestT_RF_14_FailuresKeepProgress
+--- PASS: TestT_RF_14_FailuresKeepProgress (0.09s)
+=== RUN   TestT_RF_12_ListShowsReadableDistributions
+--- PASS: TestT_RF_12_ListShowsReadableDistributions (0.08s)
+=== RUN   TestT_RF_21_EnvOverridesFile
+--- PASS: TestT_RF_21_EnvOverridesFile (0.00s)
+=== RUN   TestT_RF_22_StaticTokenAuthenticatesAndWrongTokenIsUnauthorized
+--- PASS: TestT_RF_22_StaticTokenAuthenticatesAndWrongTokenIsUnauthorized (0.16s)
+=== RUN   TestT_RF_23_ProberTracksHealth
+--- PASS: TestT_RF_23_ProberTracksHealth (0.82s)
+=== RUN   TestT_RF_24_TransitionsArePersistedWithCause
+--- PASS: TestT_RF_24_TransitionsArePersistedWithCause (0.82s)
+=== RUN   TestT_RF_25_ToolsFailFastWhenDown
+--- PASS: TestT_RF_25_ToolsFailFastWhenDown (0.75s)
+=== RUN   TestT_RF_30_InvocationsAreRecordedWithSanitizedArgs
+--- PASS: TestT_RF_30_InvocationsAreRecordedWithSanitizedArgs (0.48s)
+=== RUN   TestT_RF_31_UpstreamCallsUseRouteTemplates
+--- PASS: TestT_RF_31_UpstreamCallsUseRouteTemplates (0.50s)
+=== RUN   TestT_RF_32_OperationsAreTrackedWithInitiator
+--- PASS: TestT_RF_32_OperationsAreTrackedWithInitiator (0.13s)
+=== RUN   TestT_RF_34_RetentionPurgesOldRows
+--- PASS: TestT_RF_34_RetentionPurgesOldRows (0.44s)
+=== RUN   TestT_RF_40_AdminAPI
+--- PASS: TestT_RF_40_AdminAPI (0.51s)
+=== RUN   TestT_RNF_06_MetricsExposed
+--- PASS: TestT_RNF_06_MetricsExposed (0.09s)
+=== RUN   TestT_RNF_04_TraceparentReachesTheDsAgent
+--- PASS: TestT_RNF_04_TraceparentReachesTheDsAgent (0.08s)
+=== RUN   TestT_RNF_05_JSONLogsCarryInvocationID
+--- PASS: TestT_RNF_05_JSONLogsCarryInvocationID (0.08s)
+=== RUN   TestT_RNF_07_SecretsNeverPersisted
+--- PASS: TestT_RNF_07_SecretsNeverPersisted (0.46s)
+=== RUN   TestT_RNF_08_InvalidInputNeverReachesTheDsAgent
+--- PASS: TestT_RNF_08_InvalidInputNeverReachesTheDsAgent (0.09s)
+=== RUN   TestT_RNF_11_RateLimit
+--- PASS: TestT_RNF_11_RateLimit (0.10s)
+=== RUN   TestT_RNF_12_LargeResultsAreTruncated
+--- PASS: TestT_RNF_12_LargeResultsAreTruncated (0.21s)
+=== RUN   TestT_RNF_13_OwnOverheadIsSmall
+--- PASS: TestT_RNF_13_OwnOverheadIsSmall (0.44s)
+=== RUN   TestT_RNF_15_EvaluationPassesAgainstFake
+[1-status] connector_status       ok=true     56ms 
+[2-providers] list_providers         ok=true      2ms 
+[3-datasets] list_datasets          ok=true      8ms 
+[4-metadata] get_dataset_metadata   ok=true      8ms 
+[5-query] query_data_service     ok=true     32ms 
+[6-transfer] get_transfer           ok=true      3ms 
+[7-requery] query_data_service     ok=true     13ms 
+[8-stop] stop_transfer          ok=true      6ms 
+--- PASS: TestT_RNF_15_EvaluationPassesAgainstFake (0.25s)
+=== RUN   TestT_RNF_03_CoreHasNoInfrastructureImports
+--- PASS: TestT_RNF_03_CoreHasNoInfrastructureImports (0.03s)
+=== RUN   TestT_RF_40_ConsoleCallsAreAudited
+--- PASS: TestT_RF_40_ConsoleCallsAreAudited (0.44s)
+=== RUN   TestT_RF_40_ConsoleSharesMCPPort
+--- PASS: TestT_RF_40_ConsoleSharesMCPPort (0.10s)
+=== RUN   TestT_RF_01_InitializeAdvertisesToolsAndResources
+--- PASS: TestT_RF_01_InitializeAdvertisesToolsAndResources (0.07s)
+=== RUN   TestT_RF_02_StreamableHTTPRequiresBearer
+--- PASS: TestT_RF_02_StreamableHTTPRequiresBearer (0.10s)
+=== RUN   TestT_RNF_09_HTTPBodyLimit
+--- PASS: TestT_RNF_09_HTTPBodyLimit (0.07s)
+=== RUN   TestT_RF_03_ToolsPublishSchemasAndAnnotations
+--- PASS: TestT_RF_03_ToolsPublishSchemasAndAnnotations (0.10s)
+=== RUN   TestT_RF_04_StructuredContentAndTextMatch
+--- PASS: TestT_RF_04_StructuredContentAndTextMatch (0.08s)
+=== RUN   TestT_RF_05_BusinessErrorsAreToolResults
+--- PASS: TestT_RF_05_BusinessErrorsAreToolResults (0.07s)
+=== RUN   TestT_RF_10_ClosedToolList
+--- PASS: TestT_RF_10_ClosedToolList (0.10s)
+=== RUN   TestT_RF_11_DisabledToolsAreHidden
+--- PASS: TestT_RF_11_DisabledToolsAreHidden (0.09s)
+=== RUN   TestT_RF_19_ReadOnlyResources
+--- PASS: TestT_RF_19_ReadOnlyResources (0.08s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/conformance	13.802s
+?   	github.com/eunomia-upm/mcp-dsagent/conformance/trace	[no test files]
+?   	github.com/eunomia-upm/mcp-dsagent/deploy/fake-dsagent	[no test files]
+?   	github.com/eunomia-upm/mcp-dsagent/internal/admin	[no test files]
+?   	github.com/eunomia-upm/mcp-dsagent/internal/app	[no test files]
+=== RUN   TestT_RF_22_OIDCCachesAndRefreshes
+--- PASS: TestT_RF_22_OIDCCachesAndRefreshes (0.00s)
+=== RUN   TestStaticAndNone
+--- PASS: TestStaticAndNone (0.00s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/auth	2.322s
+=== RUN   TestT_RF_20_DefaultsFileAndEnvPrecedence
+--- PASS: TestT_RF_20_DefaultsFileAndEnvPrecedence (0.00s)
+=== RUN   TestT_RF_20_SecretFilesAndMasking
+--- PASS: TestT_RF_20_SecretFilesAndMasking (0.00s)
+=== RUN   TestValidation
+=== RUN   TestValidation/MCPDS_SERVER_TRANSPORT
+=== RUN   TestValidation/MCPDS_CONNECTOR_AUTH_MODE
+=== RUN   TestValidation/MCPDS_STORE_RECORD_ARGS
+=== RUN   TestValidation/MCPDS_TRANSFER_FORMAT
+--- PASS: TestValidation (0.01s)
+    --- PASS: TestValidation/MCPDS_SERVER_TRANSPORT (0.00s)
+    --- PASS: TestValidation/MCPDS_CONNECTOR_AUTH_MODE (0.00s)
+    --- PASS: TestValidation/MCPDS_STORE_RECORD_ARGS (0.00s)
+    --- PASS: TestValidation/MCPDS_TRANSFER_FORMAT (0.00s)
+=== RUN   TestT_RF_20_RelativePathsFollowTheConfigFile
+--- PASS: TestT_RF_20_RelativePathsFollowTheConfigFile (0.00s)
+=== RUN   TestT_RF_20_PeersShortForm
+--- PASS: TestT_RF_20_PeersShortForm (0.00s)
+=== RUN   TestT_RF_50_VisualizationRules
+--- PASS: TestT_RF_50_VisualizationRules (0.01s)
+=== RUN   TestT_RF_40_AdminListener
+--- PASS: TestT_RF_40_AdminListener (0.01s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/config	1.277s
+=== RUN   TestWaitUntilStopsAtStableOrBudget
+--- PASS: TestWaitUntilStopsAtStableOrBudget (0.00s)
+=== RUN   TestPeersResolveAliasDIDAndDefault
+--- PASS: TestPeersResolveAliasDIDAndDefault (0.00s)
+=== RUN   TestListDatasetsFiltersAndPaginates
+--- PASS: TestListDatasetsFiltersAndPaginates (0.00s)
+=== RUN   TestNegotiateVerifiesAndReturnsAgreement
+--- PASS: TestNegotiateVerifiesAndReturnsAgreement (0.00s)
+=== RUN   TestNegotiatePendingWhenProviderIsSlow
+--- PASS: TestNegotiatePendingWhenProviderIsSlow (0.00s)
+=== RUN   TestNegotiateAcceptsProviderOfferAndReportsTermination
+--- PASS: TestNegotiateAcceptsProviderOfferAndReportsTermination (0.00s)
+=== RUN   TestQueryRunsWholeCycleAndHidesToken
+--- PASS: TestQueryRunsWholeCycleAndHidesToken (0.00s)
+=== RUN   TestQueryDistributionChoice
+--- PASS: TestQueryDistributionChoice (0.00s)
+=== RUN   TestQueryWithoutAutoContract
+--- PASS: TestQueryWithoutAutoContract (0.00s)
+=== RUN   TestValidateDataRequest
+--- PASS: TestValidateDataRequest (0.00s)
+=== RUN   TestT_RF_23_StatusMachine
+--- PASS: TestT_RF_23_StatusMachine (0.00s)
+=== RUN   TestT_RNF_07_SecretNeverPrints
+--- PASS: TestT_RNF_07_SecretNeverPrints (0.00s)
+=== RUN   TestLocalSourceListsOwnCatalog
+--- PASS: TestLocalSourceListsOwnCatalog (0.00s)
+=== RUN   TestErrorsWrapAndClassify
+--- PASS: TestErrorsWrapAndClassify (0.00s)
+=== RUN   TestSecretRedactedInLogsAndFormatting
+--- PASS: TestSecretRedactedInLogsAndFormatting (0.00s)
+=== RUN   TestContextErrorsBecomeTimeouts
+--- PASS: TestContextErrorsBecomeTimeouts (0.00s)
+=== RUN   TestResolvePrefersConnectorAddressOfOnboardedPeer
+--- PASS: TestResolvePrefersConnectorAddressOfOnboardedPeer (0.00s)
+=== RUN   TestResolveKeepsExplicitDSPAddress
+--- PASS: TestResolveKeepsExplicitDSPAddress (0.00s)
+=== RUN   TestResolveFallsBackToConfiguredURL
+--- PASS: TestResolveFallsBackToConfiguredURL (0.00s)
+=== RUN   TestT_RF_50_VisualizationHintForms
+--- PASS: TestT_RF_50_VisualizationHintForms (0.00s)
+=== RUN   TestT_RF_50_VisualizationPriority
+--- PASS: TestT_RF_50_VisualizationPriority (0.00s)
+=== RUN   TestT_RF_50_QueryCarriesVisualization
+--- PASS: TestT_RF_50_QueryCarriesVisualization (0.00s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/core	1.631s
+=== RUN   TestT_RF_50_CatalogVisualization
+--- PASS: TestT_RF_50_CatalogVisualization (0.00s)
+=== RUN   TestParseRealCatalog
+--- PASS: TestParseRealCatalog (0.00s)
+=== RUN   TestRequestsCarryAuthTraceAndRouteTemplates
+--- PASS: TestRequestsCarryAuthTraceAndRouteTemplates (0.00s)
+=== RUN   TestT_RNF_10_ReauthOn401AndRetryOn503
+--- PASS: TestT_RNF_10_ReauthOn401AndRetryOn503 (0.00s)
+=== RUN   TestErrorMapping
+--- PASS: TestErrorMapping (0.00s)
+=== RUN   TestT_RNF_10_UnreachableIsConnectorUnavailable
+--- PASS: TestT_RNF_10_UnreachableIsConnectorUnavailable (0.00s)
+=== RUN   TestT_RNF_08_DataplaneFetchUsesTokenAndGuardsHost
+--- PASS: TestT_RNF_08_DataplaneFetchUsesTokenAndGuardsHost (0.00s)
+=== RUN   TestDataplaneStatusMapping
+--- PASS: TestDataplaneStatusMapping (0.00s)
+=== RUN   TestT_RNF_01_ClientRoutesExistInOpenAPI
+    contract_test.go:143: 30 distinct calls, all in the spec
+--- PASS: TestT_RNF_01_ClientRoutesExistInOpenAPI (0.39s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/dsagent	1.859s
+?   	github.com/eunomia-upm/mcp-dsagent/internal/eval	[no test files]
+?   	github.com/eunomia-upm/mcp-dsagent/internal/fakeagent	[no test files]
+=== RUN   TestT_RNF_16_GoldenToolSchemas
+--- PASS: TestT_RNF_16_GoldenToolSchemas (0.12s)
+=== RUN   TestDiscoveryAndMeta
+--- PASS: TestDiscoveryAndMeta (0.10s)
+=== RUN   TestValidationErrorsAreNormalized
+    server_test.go:206: schema-level rejection: map[]
+--- PASS: TestValidationErrorsAreNormalized (0.09s)
+=== RUN   TestTruncation
+--- PASS: TestTruncation (0.09s)
+=== RUN   TestAllowlistAndConnectorGate
+--- PASS: TestAllowlistAndConnectorGate (0.71s)
+=== RUN   TestRateLimit
+--- PASS: TestRateLimit (0.09s)
+=== RUN   TestResources
+--- PASS: TestResources (0.09s)
+=== RUN   TestT_RF_51_DataViewApp
+--- PASS: TestT_RF_51_DataViewApp (0.26s)
+=== RUN   TestT_RF_51_AppsCanBeTurnedOff
+--- PASS: TestT_RF_51_AppsCanBeTurnedOff (0.10s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/mcpserver	3.759s
+=== RUN   TestT_RF_35_SQLiteInvocationLifecycle
+--- PASS: TestT_RF_35_SQLiteInvocationLifecycle (0.03s)
+=== RUN   TestOperationsFindByStateAndUpsert
+--- PASS: TestOperationsFindByStateAndUpsert (0.02s)
+=== RUN   TestT_RF_33_ProbesAndTransitions
+--- PASS: TestT_RF_33_ProbesAndTransitions (0.02s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/store	3.233s
+?   	github.com/eunomia-upm/mcp-dsagent/internal/telemetry	[no test files]
+?   	github.com/eunomia-upm/mcp-dsagent/internal/webui	[no test files]

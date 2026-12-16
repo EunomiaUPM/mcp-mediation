@@ -1,0 +1,4 @@
+=== RUN   TestT_RNF_16_GoldenToolSchemas
+--- PASS: TestT_RNF_16_GoldenToolSchemas (0.02s)
+PASS
+ok  	github.com/eunomia-upm/mcp-dsagent/internal/mcpserver	0.480s

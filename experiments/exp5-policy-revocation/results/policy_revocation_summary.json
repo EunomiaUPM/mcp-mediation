@@ -1,0 +1,59 @@
+{
+  "experiment": "exp5-policy-revocation",
+  "timestamp_utc": "2026-12-15T12:10:09Z",
+  "consumer_url": "http://127.0.0.1:21100",
+  "provider_url": "http://127.0.0.1:21200",
+  "dataset_id": "urn:dataset:madrid-daily-weather",
+  "all_passed": true,
+  "scenarios": [
+    {
+      "id": "5A",
+      "name": "Catalog offer policy mutation after agreement finalization",
+      "passed": true,
+      "details": {
+        "added_constrained_offer_id": "urn:odrl-policy:507ee2a6-3540-4040-8763-bf37cce85e27",
+        "agreement_id": "urn:agreement:4c91b51f-e300-40fb-94dd-b7ea4f2688cc",
+        "finalized_agreement_unaffected": true,
+        "offers_after_count": 2,
+        "offers_before_count": 1,
+        "original_offer_id": "urn:odrl-policy:c7dc9bd9-29ec-4f18-9579-6b2b784f2ae2",
+        "rows_after_catalog_mutation": 14,
+        "rows_before_catalog_mutation": 14,
+        "stale_offer_error_code": "not_found",
+        "stale_offer_id_tested": "urn:odrl-policy:stale-removed-offer-0000",
+        "stale_offer_raw_error": "{\"error\":{\"code\":\"not_found\",\"message\":\"offer urn:odrl-policy:stale-removed-offer-0000 is not offered for dataset urn:dataset:madrid-daily-weather\",\"retryable\":false,\"hint\":\"call get_dataset_metadata to see the current offers\"},\"meta\":{\"invocation_id\":\"01M9WSRC1BAP5P2KWE26BC8K4Z\",\"truncated\":false}}",
+        "stale_offer_rejected": true,
+        "transfer_id": "urn:transfer-process:a37baf4a-eb04-4c51-9dba-bc644c54636e",
+        "updated_catalog_visible": true
+      }
+    },
+    {
+      "id": "5B",
+      "name": "Out-of-band transfer termination and in-memory pull token invalidation",
+      "passed": true,
+      "details": {
+        "error_code": "transfer_suspended",
+        "oob_termination_http_status": 200,
+        "query_rejected_is_error": true,
+        "raw_error_response": "{\"error\":{\"code\":\"transfer_suspended\",\"message\":\"transfer urn:transfer-process:a37baf4a-eb04-4c51-9dba-bc644c54636e is TERMINATED\",\"retryable\":false,\"hint\":\"call query_data_service with dataset_id to obtain a new transfer\"},\"meta\":{\"invocation_id\":\"01M9WSRCWD9KVEY4T99R0X7DXN\",\"truncated\":false}}",
+        "rejection_latency_ms": 3.45,
+        "retryable": false,
+        "stale_data_served": false,
+        "transfer_id": "urn:transfer-process:a37baf4a-eb04-4c51-9dba-bc644c54636e"
+      }
+    },
+    {
+      "id": "5C",
+      "name": "Connector credential rejection (401 -\u003e UNAUTHORIZED fail-fast)",
+      "passed": true,
+      "details": {
+        "connector_state": "UNAUTHORIZED",
+        "error_code": "connector_unauthorized",
+        "fail_fast_latency_ms": 0.23,
+        "raw_error_response": "{\"error\":{\"code\":\"connector_unauthorized\",\"message\":\"the ds-agent rejects this server's credentials\",\"retryable\":false,\"hint\":\"an operator must fix connector.auth\"},\"meta\":{\"invocation_id\":\"01M9WSRCXGEQTWEM0MDPN5Y45A\",\"truncated\":false}}",
+        "rejected_is_error": true,
+        "threshold_ms": 50
+      }
+    }
+  ]
+}

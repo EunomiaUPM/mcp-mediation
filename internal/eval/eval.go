@@ -25,6 +25,7 @@ type Options struct {
 	Path        string
 	Params      map[string]string
 	Autopilot   string // provider base URL to auto-approve negotiations, "" disables it
+	Consumer    string // consumer ds-agent URL, where the autopilot finds the MCP's own negotiations
 	WaitSeconds int
 	Out         io.Writer
 }
@@ -84,6 +85,7 @@ func Command(version string) *cobra.Command {
 	f.StringVar(&o.Path, "path", "", "path for query_data_service")
 	f.StringArrayVar(&params, "param", nil, "key=value for query_data_service (repeatable)")
 	f.StringVar(&o.Autopilot, "provider-autopilot", "", "provider ds-agent URL; approves our negotiations there (test only)")
+	f.StringVar(&o.Consumer, "consumer-url", "http://127.0.0.1:1100", "consumer ds-agent URL the autopilot reads our negotiations from")
 	f.IntVar(&o.WaitSeconds, "wait", 90, "wait_seconds for query_data_service")
 	cmd.AddCommand(AutopilotCommand())
 	return cmd
@@ -112,7 +114,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	defer sess.Close()
 
 	if o.Autopilot != "" {
-		ap := NewAutopilot(o.Autopilot, os.Stderr)
+		ap := NewAutopilot(o.Autopilot, o.Consumer, "mcp", os.Stderr)
 		go ap.Run(ctx)
 	}
 

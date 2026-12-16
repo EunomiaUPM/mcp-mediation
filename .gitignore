@@ -17,6 +17,6 @@ internal/webui/dist/*
 # Editors and generated copies
 .idea/
 .vscode/
-docs/latex/main.pdf
+docs/
 test-results/
 .task/
